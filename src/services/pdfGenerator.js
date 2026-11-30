@@ -16,6 +16,92 @@ function loadPdfLibraries() {
 }
 
 /**
+ * Modern CSS Color Sanitizer for html2canvas compatibility
+ * Tailwind CSS v4 compiles color utilities in modern color spaces (lab, oklch, oklab).
+ * html2canvas 1.4.x crashes on unsupported color functions like "lab".
+ * This helper uses an off-screen canvas context to convert modern colors into standard sRGB rgba().
+ */
+const colorCache = new Map();
+let colorCanvas = null;
+let colorCtx = null;
+
+function convertModernColorToRgba(colorStr) {
+  if (colorCache.has(colorStr)) {
+    return colorCache.get(colorStr);
+  }
+  if (!colorCanvas && typeof document !== 'undefined') {
+    colorCanvas = document.createElement('canvas');
+    colorCanvas.width = 1;
+    colorCanvas.height = 1;
+    colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+  }
+
+  let converted = 'rgb(15, 23, 42)';
+  if (colorCtx) {
+    try {
+      colorCtx.clearRect(0, 0, 1, 1);
+      colorCtx.fillStyle = colorStr;
+      colorCtx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+      converted = `rgba(${r}, ${g}, ${b}, ${+(a / 255).toFixed(3)})`;
+    } catch {
+      converted = 'rgb(15, 23, 42)';
+    }
+  }
+  colorCache.set(colorStr, converted);
+  return converted;
+}
+
+const MODERN_COLOR_REGEX = /(?:(?:lab|oklab|oklch|lch|color)\([^)]*\))/gi;
+
+function sanitizeCssColors(val) {
+  if (typeof val !== 'string') return val;
+  if (!val.includes('lab') && !val.includes('oklab') && !val.includes('oklch') && !val.includes('lch') && !val.includes('color(')) {
+    return val;
+  }
+  return val.replace(MODERN_COLOR_REGEX, (match) => convertModernColorToRgba(match));
+}
+
+/**
+ * Temporarily wraps window.getComputedStyle to ensure html2canvas never encounters unhandled color formats
+ */
+async function withSafeComputedStyles(fn) {
+  if (typeof window === 'undefined') return fn();
+
+  const origGetComputedStyle = window.getComputedStyle;
+  const wrapDeclaration = (style) => {
+    return new Proxy(style, {
+      get(target, prop) {
+        if (prop === 'getPropertyValue') {
+          return function(name) {
+            const res = target.getPropertyValue(name);
+            return sanitizeCssColors(res);
+          };
+        }
+        const val = target[prop];
+        if (typeof val === 'function') {
+          return val.bind(target);
+        }
+        return sanitizeCssColors(val);
+      }
+    });
+  };
+
+  const safeGetComputedStyle = function(el, pseudo) {
+    const style = origGetComputedStyle.call(window, el, pseudo);
+    return wrapDeclaration(style);
+  };
+
+  window.getComputedStyle = safeGetComputedStyle;
+
+  try {
+    return await fn(safeGetComputedStyle);
+  } finally {
+    window.getComputedStyle = origGetComputedStyle;
+  }
+}
+
+/**
  * Resolves the printable DOM container element with smart fallbacks
  */
 function resolveContainerElement(containerId = 'printable-quotation') {
@@ -77,60 +163,63 @@ export async function generatePdfDoc(containerId = 'printable-quotation') {
   const pageHeight = pdf.internal.pageSize.getHeight();
 
   try {
-    if (pageElements.length > 0) {
-      // Render each explicit A4 sheet onto its own PDF page
-      for (let i = 0; i < pageElements.length; i++) {
-        const pageEl = pageElements[i];
+    return await withSafeComputedStyles(async (safeGetComputedStyle) => {
+      const h2cOptions = {
+        scale: 2, // High resolution (2x)
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        onclone: (clonedDoc) => {
+          if (clonedDoc.defaultView && clonedDoc.defaultView !== window) {
+            clonedDoc.defaultView.getComputedStyle = safeGetComputedStyle;
+          }
+        }
+      };
 
-        const canvas = await html2canvas(pageEl, {
-          scale: 2, // High resolution (2x)
-          useCORS: true,
-          logging: false,
-          backgroundColor: '#ffffff'
-        });
+      if (pageElements.length > 0) {
+        // Render each explicit A4 sheet onto its own PDF page
+        for (let i = 0; i < pageElements.length; i++) {
+          const pageEl = pageElements[i];
+
+          const canvas = await html2canvas(pageEl, h2cOptions);
+          const imgData = canvas.toDataURL('image/jpeg', 0.95);
+
+          // Immediate memory cleanup
+          canvas.width = 0;
+          canvas.height = 0;
+
+          if (i > 0) {
+            pdf.addPage();
+          }
+
+          pdf.addImage(imgData, 'JPEG', 0, 0, pageWidth, pageHeight, undefined, 'FAST');
+        }
+      } else {
+        // Fallback: single canvas slice
+        const canvas = await html2canvas(container, h2cOptions);
 
         const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
-        // Immediate memory cleanup
         canvas.width = 0;
         canvas.height = 0;
 
-        if (i > 0) {
-          pdf.addPage();
-        }
+        let heightRemaining = imgHeight;
+        let currentPosition = 0;
 
-        pdf.addImage(imgData, 'JPEG', 0, 0, pageWidth, pageHeight, undefined, 'FAST');
-      }
-    } else {
-      // Fallback: single canvas slice
-      const canvas = await html2canvas(container, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff'
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-      canvas.width = 0;
-      canvas.height = 0;
-
-      let heightRemaining = imgHeight;
-      let currentPosition = 0;
-
-      pdf.addImage(imgData, 'JPEG', 0, currentPosition, pageWidth, imgHeight, undefined, 'FAST');
-      heightRemaining -= pageHeight;
-
-      while (heightRemaining > 3) {
-        currentPosition -= pageHeight;
-        pdf.addPage();
         pdf.addImage(imgData, 'JPEG', 0, currentPosition, pageWidth, imgHeight, undefined, 'FAST');
         heightRemaining -= pageHeight;
-      }
-    }
 
-    return pdf;
+        while (heightRemaining > 3) {
+          currentPosition -= pageHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, 'JPEG', 0, currentPosition, pageWidth, imgHeight, undefined, 'FAST');
+          heightRemaining -= pageHeight;
+        }
+      }
+
+      return pdf;
+    });
   } catch (err) {
     console.error('Error during PDF rendering:', err);
     throw err;
