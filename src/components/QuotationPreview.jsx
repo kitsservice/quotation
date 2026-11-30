@@ -293,7 +293,7 @@ function QuotationPreview({
       
       {/* Top Action Toolbar (Hidden during print or print-only mode) */}
       {!isPrintOnly && (
-        <div className="no-print bg-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 w-full max-w-6xl mx-auto">
+        <div className="no-print bg-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 w-full max-w-6xl mx-auto relative z-30">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               onClick={onBack}
@@ -324,7 +324,7 @@ function QuotationPreview({
           </div>
 
           {/* Compact Action Buttons - Strictly in One Single Row */}
-          <div className="flex items-center flex-nowrap gap-1.5 sm:gap-2 shrink-0 overflow-x-auto scrollbar-none py-0.5">
+          <div className="flex items-center flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2 shrink-0 py-0.5 relative z-30">
             <button
               type="button"
               onClick={handlePrint}
