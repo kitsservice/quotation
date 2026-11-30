@@ -49,6 +49,13 @@ function DocumentConvertMenu({
     )
   );
   const isStandardChallanDoc = isChallanDoc && !isDemoChallanDoc;
+  const isQuotationDoc = !isTaxDoc && !isProformaDoc && !isChallanDoc;
+
+  // Structured conversion permissions based on document hierarchy
+  const canGenerateProforma = isQuotationDoc || isDemoChallanDoc;
+  const canGenerateFinalInvoice = !isTaxDoc;
+  const canGenerateDeliveryChallan = !isStandardChallanDoc;
+  const canGenerateDemoChallan = !isDemoChallanDoc;
 
   const handleSelect = (targetType) => {
     setIsOpen(false);
@@ -61,8 +68,8 @@ function DocumentConvertMenu({
         <button
           type="button"
           onClick={() => setIsOpen(prev => !prev)}
-          className={buttonClassName || "flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"}
-          title="Create further documents (Proforma, Tax Invoice, Delivery Challan, Demo Challan)"
+          className={buttonClassName || "flex items-center space-x-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-full transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"}
+          title="Create further documents (Proforma, Final Invoice, Delivery Challan, Demo Challan)"
         >
           <FileCheck2 className="w-3.5 h-3.5" />
           <span>Generate Document</span>
@@ -73,7 +80,7 @@ function DocumentConvertMenu({
           type="button"
           onClick={() => setIsOpen(prev => !prev)}
           className={buttonClassName || "p-1 sm:p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer flex items-center space-x-0.5"}
-          title="Generate further document (Proforma, Tax Invoice, Delivery Challan, Demo Challan)"
+          title="Generate further document (Proforma, Final Invoice, Delivery Challan, Demo Challan)"
         >
           <FileCheck2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           <ChevronDown className={`w-2.5 h-2.5 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
@@ -88,8 +95,8 @@ function DocumentConvertMenu({
             Create Further Document
           </div>
 
-          {/* 1. Proforma Invoice (if not already Proforma) */}
-          {!isProformaDoc && (
+          {/* 1. Proforma Invoice (Quotation or Demo Trial -> Proforma) */}
+          {canGenerateProforma && (
             <button
               type="button"
               onClick={() => handleSelect('proforma')}
@@ -108,8 +115,8 @@ function DocumentConvertMenu({
             </button>
           )}
 
-          {/* 2. Final Invoice (if not already Final Invoice) */}
-          {!isTaxDoc && (
+          {/* 2. Final Invoice (Quotation, Proforma, or Challan -> Final Invoice) */}
+          {canGenerateFinalInvoice && (
             <button
               type="button"
               onClick={() => handleSelect('tax-invoice')}
@@ -128,8 +135,8 @@ function DocumentConvertMenu({
             </button>
           )}
 
-          {/* 3. Delivery Challan (Rule 55 - if not already standard Delivery Challan) */}
-          {!isStandardChallanDoc && (
+          {/* 3. Delivery Challan (Rule 55 - Quotation, Proforma, Final Invoice -> Delivery Challan) */}
+          {canGenerateDeliveryChallan && (
             <button
               type="button"
               onClick={() => handleSelect('challan')}
@@ -148,8 +155,8 @@ function DocumentConvertMenu({
             </button>
           )}
 
-          {/* 4. Demo Delivery Challan (if not already Demo Delivery Challan) */}
-          {!isDemoChallanDoc && (
+          {/* 4. Demo Delivery Challan (Quotation, Proforma, Final Invoice -> Demo Challan) */}
+          {canGenerateDemoChallan && (
             <button
               type="button"
               onClick={() => handleSelect('demo-challan')}

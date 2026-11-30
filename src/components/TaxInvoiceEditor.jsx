@@ -55,7 +55,21 @@ function TaxInvoiceEditor({
   const [formData, setFormData] = useState(() => {
     const todayStr = getTodayString();
     if (initialSource) {
-      const isExistingTaxInvoice = initialSource.isTaxInvoice || initialSource.documentType === 'Tax Invoice';
+      const isExistingTaxInvoice = Boolean(
+        initialSource.isTaxInvoice || 
+        initialSource.documentType === 'Tax Invoice' || 
+        initialSource.documentType === 'Final Invoice'
+      );
+      const isProformaSource = Boolean(
+        !isExistingTaxInvoice && (initialSource.isProforma || initialSource.documentType === 'Proforma Invoice')
+      );
+      const isChallanSource = Boolean(
+        !isExistingTaxInvoice && (initialSource.isDeliveryChallan || initialSource.documentType === 'Delivery Challan')
+      );
+      const isQuotationSource = Boolean(
+        !isExistingTaxInvoice && !isProformaSource && !isChallanSource
+      );
+
       const defaultTaxInvNo = isExistingTaxInvoice 
         ? (initialSource.quotationNumber || initialSource.invoiceNo)
         : generateNextTaxInvoiceNumber(taxInvoices);
@@ -90,10 +104,12 @@ function TaxInvoiceEditor({
         category: detectedCategory,
         applyTax: initialSource.applyTax !== undefined ? initialSource.applyTax : (initialSource.hasTax !== undefined ? initialSource.hasTax : !isSw),
         invoiceNo: defaultTaxInvNo,
-        linkedProformaId: isExistingTaxInvoice ? (initialSource.linkedProformaId || '') : initialSource.id,
-        linkedProformaNumber: isExistingTaxInvoice ? (initialSource.linkedProformaNumber || '') : (initialSource.quotationNumber || initialSource.challanNo || initialSource.invoiceNo || ''),
-        linkedQuotationId: initialSource.linkedQuotationId || '',
-        linkedQuotationNumber: initialSource.linkedQuotationNumber || '',
+        linkedProformaId: isExistingTaxInvoice ? (initialSource.linkedProformaId || '') : (isProformaSource ? initialSource.id : ''),
+        linkedProformaNumber: isExistingTaxInvoice ? (initialSource.linkedProformaNumber || '') : (isProformaSource ? (initialSource.invoiceNo || initialSource.quotationNumber || '') : ''),
+        linkedQuotationId: isExistingTaxInvoice ? (initialSource.linkedQuotationId || '') : (isProformaSource ? (initialSource.linkedQuotationId || '') : (isQuotationSource ? (initialSource.id || '') : (initialSource.linkedDocId || ''))),
+        linkedQuotationNumber: isExistingTaxInvoice ? (initialSource.linkedQuotationNumber || '') : (isProformaSource ? (initialSource.linkedQuotationNumber || '') : (isQuotationSource ? (initialSource.quotationNumber || '') : (initialSource.linkedDocNumber || ''))),
+        linkedChallanId: isExistingTaxInvoice ? (initialSource.linkedChallanId || '') : (isChallanSource ? initialSource.id : ''),
+        linkedChallanNumber: isExistingTaxInvoice ? (initialSource.linkedChallanNumber || '') : (isChallanSource ? (initialSource.challanNo || '') : ''),
         date: initialSource.invoiceDate || initialSource.date || todayStr,
         dispatchDate: initialSource.dispatchDate || todayStr,
         customerPoNo: initialSource.customerPoNo || '',
@@ -139,6 +155,8 @@ function TaxInvoiceEditor({
       linkedProformaNumber: '',
       linkedQuotationId: '',
       linkedQuotationNumber: '',
+      linkedChallanId: '',
+      linkedChallanNumber: '',
       date: todayStr,
       dispatchDate: todayStr,
       customerPoNo: '',
@@ -418,10 +436,12 @@ function TaxInvoiceEditor({
       invoiceNo: formData.invoiceNo,
       date: formData.date,
       dispatchDate: formData.dispatchDate,
-      linkedProformaId: formData.linkedProformaId,
-      linkedProformaNumber: formData.linkedProformaNumber,
-      linkedQuotationId: formData.linkedQuotationId,
-      linkedQuotationNumber: formData.linkedQuotationNumber,
+      linkedProformaId: formData.linkedProformaId || '',
+      linkedProformaNumber: formData.linkedProformaNumber || '',
+      linkedQuotationId: formData.linkedQuotationId || '',
+      linkedQuotationNumber: formData.linkedQuotationNumber || '',
+      linkedChallanId: formData.linkedChallanId || '',
+      linkedChallanNumber: formData.linkedChallanNumber || '',
       customerPoNo: formData.customerPoNo,
       customerPoDate: formData.customerPoDate,
       clientId: formData.customerId,

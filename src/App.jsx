@@ -184,6 +184,7 @@ export default function App() {
   const [demoChallanInitialMode, setDemoChallanInitialMode] = useState('list');
   const [challanSourceDoc, setChallanSourceDoc] = useState(null);
   const [demoChallanSourceDoc, setDemoChallanSourceDoc] = useState(null);
+  const [conversionNonce, setConversionNonce] = useState(0);
   const [proformaSourceQuote, setProformaSourceQuote] = useState(() => {
     const list = getLocalQuotations();
     if (typeof window !== 'undefined') {
@@ -671,7 +672,11 @@ export default function App() {
   const handleConvertToProforma = useCallback((quote) => {
     setProformaSourceQuote(quote);
     setProformaInitialMode('create');
+    setConversionNonce(n => n + 1);
     setActiveTab('proforma');
+    if (typeof window !== 'undefined' && !window.location.hash.includes('share=')) {
+      try { window.history.pushState({ tab: 'proforma' }, '', '#proforma'); } catch {}
+    }
     const docId = quote?.quotationNumber || quote?.challanNo || quote?.invoiceNo || 'Document';
     showToast(`Document ${docId} linked to Proforma Invoice.`);
   }, [showToast]);
@@ -679,15 +684,23 @@ export default function App() {
   const handleConvertToTaxInvoice = useCallback((quote) => {
     setProformaSourceQuote(quote);
     setInvoicesInitialMode('create');
+    setConversionNonce(n => n + 1);
     setActiveTab('invoices');
+    if (typeof window !== 'undefined' && !window.location.hash.includes('share=')) {
+      try { window.history.pushState({ tab: 'invoices' }, '', '#invoices'); } catch {}
+    }
     const docId = quote?.quotationNumber || quote?.challanNo || quote?.invoiceNo || 'Document';
-    showToast(`Document ${docId} linked to Final Tax Invoice.`);
+    showToast(`Document ${docId} linked to Final Invoice.`);
   }, [showToast]);
 
   const handleConvertToChallan = useCallback((quote) => {
     setChallanSourceDoc(quote);
     setChallanInitialMode('create');
+    setConversionNonce(n => n + 1);
     setActiveTab('challans');
+    if (typeof window !== 'undefined' && !window.location.hash.includes('share=')) {
+      try { window.history.pushState({ tab: 'challans' }, '', '#challans'); } catch {}
+    }
     const docId = quote?.challanNo || quote?.quotationNumber || quote?.invoiceNo || 'Document';
     showToast(`Document ${docId} linked to Delivery Challan.`);
   }, [showToast]);
@@ -695,7 +708,11 @@ export default function App() {
   const handleConvertToDemoChallan = useCallback((quote) => {
     setDemoChallanSourceDoc(quote);
     setDemoChallanInitialMode('create');
+    setConversionNonce(n => n + 1);
     setActiveTab('demo-challans');
+    if (typeof window !== 'undefined' && !window.location.hash.includes('share=')) {
+      try { window.history.pushState({ tab: 'demo-challans' }, '', '#demo-challans'); } catch {}
+    }
     const docId = quote?.challanNo || quote?.quotationNumber || quote?.invoiceNo || 'Document';
     showToast(`Document ${docId} linked to Demo Delivery Challan.`);
   }, [showToast]);
@@ -1064,7 +1081,7 @@ export default function App() {
               {/* SCREEN 4: PROFORMA INVOICES */}
               {activeTab === 'proforma' && (
                 <ProformaManager
-                  key={proformaSourceQuote?.id ? `pi-source-${proformaSourceQuote.id}` : `proforma-view-${proformaInitialMode}`}
+                  key={proformaSourceQuote?.id ? `pi-source-${proformaSourceQuote.id}-${conversionNonce}` : `proforma-view-${proformaInitialMode}-${conversionNonce}`}
                   initialMode={proformaSourceQuote ? 'create' : proformaInitialMode}
                   defaultFilter="proforma"
                   clients={clients}
@@ -1095,7 +1112,7 @@ export default function App() {
               {/* SCREEN 4B: INVOICES (Cards of the Invoices) */}
               {activeTab === 'invoices' && (
                 <ProformaManager
-                  key={proformaSourceQuote?.id ? `ti-source-${proformaSourceQuote.id}` : `invoices-view-${invoicesInitialMode}`}
+                  key={proformaSourceQuote?.id ? `ti-source-${proformaSourceQuote.id}-${conversionNonce}` : `invoices-view-${invoicesInitialMode}-${conversionNonce}`}
                   initialMode={proformaSourceQuote ? 'create' : invoicesInitialMode}
                   defaultFilter="tax"
                   clients={clients}
@@ -1124,7 +1141,7 @@ export default function App() {
               {/* SCREEN 4C: DELIVERY CHALLANS (Rule 55 CGST) */}
               {activeTab === 'challans' && (
                 <DeliveryChallanManager
-                  key={`challans-view-${challanInitialMode}-${challanSourceDoc?.id || 'none'}`}
+                  key={`challans-view-${challanInitialMode}-${challanSourceDoc?.id || 'none'}-${conversionNonce}`}
                   initialMode={challanInitialMode}
                   initialSourceDoc={challanSourceDoc}
                   clients={clients}
@@ -1149,7 +1166,7 @@ export default function App() {
               {/* SCREEN 4D: DEMO DELIVERY CHALLAN (Rule 55 CGST) */}
               {activeTab === 'demo-challans' && (
                 <DeliveryChallanManager
-                  key={`demo-challans-view-${demoChallanInitialMode}-${demoChallanSourceDoc?.id || 'none'}`}
+                  key={`demo-challans-view-${demoChallanInitialMode}-${demoChallanSourceDoc?.id || 'none'}-${conversionNonce}`}
                   initialMode={demoChallanInitialMode}
                   initialSourceDoc={demoChallanSourceDoc}
                   isDemoModule={true}

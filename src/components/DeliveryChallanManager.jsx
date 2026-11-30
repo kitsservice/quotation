@@ -1638,7 +1638,7 @@ function DeliveryChallanManager({
                   document={selectedChallan}
                   onConvert={onConvertDocument}
                   variant="button"
-                  buttonClassName="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 cursor-pointer shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
+                  buttonClassName="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-semibold flex items-center space-x-1.5 cursor-pointer shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
                 />
               )}
               <button

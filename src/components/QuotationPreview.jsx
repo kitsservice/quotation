@@ -367,7 +367,7 @@ function QuotationPreview({
                   }
                 }}
                 variant="button"
-                buttonClassName="flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
+                buttonClassName="flex items-center space-x-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-full transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
               />
             )}
 
@@ -474,6 +474,18 @@ function QuotationPreview({
                         <div className="flex justify-between items-baseline border-b border-slate-200 pb-0.5">
                           <span className="text-slate-600 font-medium text-[10px] uppercase">Ref Proforma (PI):</span>
                           <span className="font-mono font-bold text-purple-700">{safeQuotation.linkedProformaNumber}</span>
+                        </div>
+                      )}
+                      {safeQuotation.linkedQuotationNumber && (
+                        <div className="flex justify-between items-baseline border-b border-slate-200 pb-0.5">
+                          <span className="text-slate-600 font-medium text-[10px] uppercase">Ref Quotation:</span>
+                          <span className="font-mono font-bold text-blue-700">{safeQuotation.linkedQuotationNumber}</span>
+                        </div>
+                      )}
+                      {safeQuotation.linkedChallanNumber && (
+                        <div className="flex justify-between items-baseline border-b border-slate-200 pb-0.5">
+                          <span className="text-slate-600 font-medium text-[10px] uppercase">Ref Delivery Challan:</span>
+                          <span className="font-mono font-bold text-emerald-700">{safeQuotation.linkedChallanNumber}</span>
                         </div>
                       )}
                       {safeQuotation.customerPoNo && (
