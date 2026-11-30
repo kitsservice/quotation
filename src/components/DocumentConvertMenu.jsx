@@ -68,9 +68,12 @@ function DocumentConvertMenu({
     if (!isOpen) return;
 
     const handleOutsideClick = (e) => {
+      const target = e?.target;
       if (
-        (buttonRef.current && buttonRef.current.contains(e.target)) ||
-        (dropdownRef.current && dropdownRef.current.contains(e.target))
+        target && typeof target === 'object' && target instanceof Node && (
+          (buttonRef.current && buttonRef.current.contains(target)) ||
+          (dropdownRef.current && dropdownRef.current.contains(target))
+        )
       ) {
         return;
       }
@@ -84,7 +87,8 @@ function DocumentConvertMenu({
     };
 
     const handleScrollOrResize = (e) => {
-      if (dropdownRef.current && dropdownRef.current.contains(e.target)) {
+      const target = e?.target;
+      if (target && typeof target === 'object' && target instanceof Node && dropdownRef.current && dropdownRef.current.contains(target)) {
         return;
       }
       setIsOpen(false);
