@@ -50,7 +50,18 @@ export async function generatePdfDoc(containerId = 'printable-quotation') {
   }
 
   // Load heavy libraries dynamically on demand with cached module promise
-  const [{ default: jsPDF }, { default: html2canvas }] = await loadPdfLibraries();
+  const [jspdfModule, html2canvasModule] = await loadPdfLibraries();
+  
+  // Robust resolution supporting both ESM and CJS bundle structures
+  const jsPDF = jspdfModule?.jsPDF || jspdfModule?.default?.jsPDF || jspdfModule?.default;
+  const html2canvas = html2canvasModule?.default || html2canvasModule;
+
+  if (!jsPDF || typeof jsPDF !== 'function') {
+    throw new Error('PDF generator library (jsPDF) could not be initialized.');
+  }
+  if (!html2canvas || typeof html2canvas !== 'function') {
+    throw new Error('Canvas capture library (html2canvas) could not be initialized.');
+  }
 
   // Check if explicit A4 pages exist (.a4-sheet)
   const pageElements = container.querySelectorAll('.a4-sheet');
@@ -146,11 +157,36 @@ export async function generatePdfFile(containerId = 'printable-quotation', filen
 }
 
 /**
- * Exports directly to file and triggers browser download
+ * Exports directly to file and triggers browser download with resilient fallbacks
  */
 export async function exportToPdf(containerId = 'printable-quotation', filename = 'KITS_Document.pdf') {
   const pdf = await generatePdfDoc(containerId);
-  pdf.save(filename);
+  
+  try {
+    // Primary trigger: standard jsPDF save
+    pdf.save(filename);
+  } catch (saveErr) {
+    console.warn('Standard pdf.save failed, attempting Blob download fallback:', saveErr);
+    
+    // Fallback trigger: HTML5 anchor blob download
+    try {
+      const blob = pdf.output('blob');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1500);
+    } catch (fallbackErr) {
+      console.error('Blob download fallback also failed:', fallbackErr);
+      throw new Error('Your browser prevented the download. Please use the "Print" button and choose "Save as PDF".');
+    }
+  }
   return true;
 }
 

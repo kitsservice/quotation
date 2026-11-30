@@ -286,7 +286,7 @@ Contact: ${contactPhone} | ${companyEmail}`;
 
     try {
       // Ensure printable container layout has stabilized
-      await new Promise(resolve => setTimeout(resolve, 80));
+      await new Promise(resolve => setTimeout(resolve, 150));
 
       // Attempt native Web Share API with genuine PDF file
       if (typeof navigator !== 'undefined' && navigator.canShare && typeof File !== 'undefined') {
@@ -323,7 +323,7 @@ Contact: ${contactPhone} | ${companyEmail}`;
         await exportToPdf('share-modal-printable', pdfFileName);
         setShareFeedback(`✓ ${pdfFileName} downloaded to your device!`);
       } catch (downErr) {
-        setShareFeedback(`Note: Error generating PDF (${downErr.message})`);
+        setShareFeedback(`Note: Download failed (${downErr.message}). You can use the Print button to Save as PDF.`);
       }
     } finally {
       setIsExportingPdf(false);
@@ -337,12 +337,12 @@ Contact: ${contactPhone} | ${companyEmail}`;
     setIsExportingPdf(true);
     setShareFeedback(null);
     try {
-      await new Promise(resolve => setTimeout(resolve, 80));
+      await new Promise(resolve => setTimeout(resolve, 150));
       await exportToPdf('share-modal-printable', pdfFileName);
       setShareFeedback(`✓ ${pdfFileName} downloaded successfully!`);
     } catch (err) {
       console.error('PDF download failed:', err);
-      setShareFeedback(`Error generating PDF: ${err.message}`);
+      setShareFeedback(`Error downloading PDF: ${err.message}. You can open and use the Print button to Save as PDF.`);
     } finally {
       setIsExportingPdf(false);
     }
@@ -350,27 +350,28 @@ Contact: ${contactPhone} | ${companyEmail}`;
 
   return (
     <>
-      {/* Hidden Offscreen Printable A4 Container for Accurate PDF Generation */}
+      {/* Offscreen Printable A4 Container with Full Opacity for Clean High-Definition PDF Generation */}
       <div 
-        id="share-modal-printable"
-        className="fixed left-0 top-0 opacity-0 pointer-events-none select-none -z-50 bg-white"
-        style={{ width: '210mm' }}
         aria-hidden="true"
+        className="fixed -left-[9999px] top-0 pointer-events-none select-none bg-white z-[-100]"
+        style={{ width: '210mm', opacity: 1 }}
       >
-        {isDeliveryChallan ? (
-          <PrintableChallanSheet
-            challan={quotation}
-            companySettings={companySettings}
-            isDemo={isDemoChallan}
-          />
-        ) : (
-          <QuotationPreview
-            quotation={quotation}
-            companySettings={companySettings}
-            isPrintOnly={true}
-            containerId="share-modal-printable"
-          />
-        )}
+        <div id="share-modal-printable">
+          {isDeliveryChallan ? (
+            <PrintableChallanSheet
+              challan={quotation}
+              companySettings={companySettings}
+              isDemo={isDemoChallan}
+            />
+          ) : (
+            <QuotationPreview
+              quotation={quotation}
+              companySettings={companySettings}
+              isPrintOnly={true}
+              containerId="share-modal-quotation-inner"
+            />
+          )}
+        </div>
       </div>
 
       {/* Share Modal Dialog */}

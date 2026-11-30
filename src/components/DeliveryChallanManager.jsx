@@ -531,6 +531,7 @@ function DeliveryChallanManager({
       await exportToPdf('printable-delivery-challan', `${filenamePrefix}${sanitizedNumber}.pdf`);
     } catch (err) {
       console.error('Failed to export Delivery Challan PDF:', err);
+      alert('Error downloading Delivery Challan PDF: ' + err.message + '\n\nTip: You can use the "Print" button to directly Save as PDF.');
     } finally {
       setIsExporting(false);
     }

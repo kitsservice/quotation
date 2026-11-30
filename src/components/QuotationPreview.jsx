@@ -184,7 +184,7 @@ function QuotationPreview({
       await exportToPdf(containerId || 'printable-quotation', filename);
     } catch (err) {
       console.error('PDF export failed:', err);
-      alert('Error generating PDF: ' + err.message);
+      alert('Error downloading PDF: ' + err.message + '\n\nTip: You can use the "Print" button right next to Download to directly Save as PDF.');
     } finally {
       setIsExporting(false);
     }
