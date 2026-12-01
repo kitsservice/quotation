@@ -1159,7 +1159,7 @@ function QuotationPreview({
                 <div className="space-y-1 text-xs sm:text-[12.5px] leading-relaxed text-slate-800">
                   <p className="font-medium">{safeQuotation.salutation || 'Dear Sir / Madam,'}</p>
                   <p>
-                    {safeQuotation.openingNote || 'With reference to our telephonic conversation and discussion, we are pleased to submit our proposal for the supply Automation Work.'}
+                    {safeQuotation.openingNote || (isBioMedical ? 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the design and development of BioMedical Instruments.' : 'With reference to our telephonic conversation and discussion, we are pleased to submit our proposal for the supply Automation Work.')}
                   </p>
                 </div>
 

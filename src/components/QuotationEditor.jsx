@@ -86,7 +86,7 @@ const QUOTATION_CATEGORIES = [
     icon: Activity,
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     description: 'Biomedical equipment, medical robotics, diagnostic systems & healthcare automation',
-    openingNote: 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the supply of BioMedical Solutions.',
+    openingNote: 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the design and development of BioMedical Instruments.',
     sectionTitle: '1. BIOMEDICAL SOLUTIONS',
     tableHeaderTitle: 'Sales Quotation For BioMedical Solutions',
     categoryName: 'BIOMEDICAL SOLUTIONS'
