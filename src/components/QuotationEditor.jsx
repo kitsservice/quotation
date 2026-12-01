@@ -23,11 +23,28 @@ import {
   isIntraStateSupply,
   HARDWARE_DEFAULT_EXCLUSIONS,
   SOFTWARE_DEFAULT_EXCLUSIONS,
+  BIOMEDICAL_DEFAULT_EXCLUSIONS,
   SOFTWARE_DEFAULT_TERMS,
   HARDWARE_DEFAULT_TERMS
 } from '../utils/gstHelper';
 
 const DEFAULT_EXCLUSIONS = HARDWARE_DEFAULT_EXCLUSIONS;
+
+const getDefaultExclusionsForCategory = (categoryId) => {
+  if (categoryId === 'Software') return SOFTWARE_DEFAULT_EXCLUSIONS;
+  if (categoryId === 'BioMedical Solutions') return BIOMEDICAL_DEFAULT_EXCLUSIONS;
+  return HARDWARE_DEFAULT_EXCLUSIONS;
+};
+
+const isDefaultExclusionsList = (list) => {
+  if (!Array.isArray(list) || list.length === 0) return true;
+  const serialized = JSON.stringify(list);
+  return (
+    serialized === JSON.stringify(HARDWARE_DEFAULT_EXCLUSIONS) ||
+    serialized === JSON.stringify(SOFTWARE_DEFAULT_EXCLUSIONS) ||
+    serialized === JSON.stringify(BIOMEDICAL_DEFAULT_EXCLUSIONS)
+  );
+};
 
 const QUOTATION_CATEGORIES = [
   {
@@ -125,7 +142,9 @@ function QuotationEditor({
         freightTerms: quotation.freightTerms || (isSw ? 'Not Applicable (Electronic / Remote Delivery)' : 'As Actual'),
         paymentTerms: quotation.paymentTerms || (isSw ? SOFTWARE_DEFAULT_TERMS : HARDWARE_DEFAULT_TERMS),
         warrantyTerms: quotation.warrantyTerms || (isSw ? '3–6 months bug fixes & technical support from launch date.' : '12 months from the date of installation OR 13 months from the date of invoice.'),
-        notesExclusions: quotation.notesExclusions || (isSw ? SOFTWARE_DEFAULT_EXCLUSIONS : DEFAULT_EXCLUSIONS),
+        notesExclusions: (Array.isArray(quotation.notesExclusions) && quotation.notesExclusions.length > 0)
+          ? quotation.notesExclusions
+          : [...getDefaultExclusionsForCategory(detectedCategory)],
         notes: quotation.notes || '',
         items: (quotation.items || []).map(it => ({
           ...it,
@@ -219,7 +238,9 @@ function QuotationEditor({
     setFormData(prev => {
       const isDefaultOpening = !prev.openingNote || QUOTATION_CATEGORIES.some(c => c.openingNote === prev.openingNote);
 
-      let updatedExclusions = prev.notesExclusions;
+      let updatedExclusions = isDefaultExclusionsList(prev.notesExclusions)
+        ? [...getDefaultExclusionsForCategory(categoryId)]
+        : prev.notesExclusions;
       let updatedDelivery = prev.deliveryTerms;
       let updatedWarranty = prev.warrantyTerms;
       let updatedFreight = prev.freightTerms;
@@ -235,11 +256,6 @@ function QuotationEditor({
             .replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
-        }
-        const matchesHardwareDefaults = !prev.notesExclusions?.length || 
-          JSON.stringify(prev.notesExclusions) === JSON.stringify(HARDWARE_DEFAULT_EXCLUSIONS);
-        if (matchesHardwareDefaults) {
-          updatedExclusions = [...SOFTWARE_DEFAULT_EXCLUSIONS];
         }
         if (prev.deliveryTerms === 'Within 1–2 weeks') {
           updatedDelivery = 'Within 3–6 weeks from receipt of advance and content';
@@ -257,11 +273,6 @@ function QuotationEditor({
         // Switching back to Hardware/Automation
         if (updatedFromText && !updatedFromText.includes('9453536807')) {
           updatedFromText = updatedFromText.replace(/9823042432(?!\s*[/,-]\s*9453536807)/g, '9823042432 / 9453536807');
-        }
-        const matchesSoftwareDefaults = !prev.notesExclusions?.length || 
-          JSON.stringify(prev.notesExclusions) === JSON.stringify(SOFTWARE_DEFAULT_EXCLUSIONS);
-        if (matchesSoftwareDefaults) {
-          updatedExclusions = [...HARDWARE_DEFAULT_EXCLUSIONS];
         }
         if (prev.deliveryTerms?.includes('3–6 weeks') || prev.deliveryTerms?.includes('2–4 weeks')) {
           updatedDelivery = 'Within 1–2 weeks';
@@ -377,7 +388,7 @@ function QuotationEditor({
   const handleResetExclusions = () => {
     setFormData(prev => ({
       ...prev,
-      notesExclusions: isSoftware ? [...SOFTWARE_DEFAULT_EXCLUSIONS] : [...HARDWARE_DEFAULT_EXCLUSIONS]
+      notesExclusions: [...getDefaultExclusionsForCategory(prev.category)]
     }));
   };
 

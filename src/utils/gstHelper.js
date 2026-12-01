@@ -101,6 +101,18 @@ export const SOFTWARE_DEFAULT_EXCLUSIONS = [
   'Complimentary 3–6 months bug-fixing support included from go-live; subsequent maintenance or feature additions covered under AMC.'
 ];
 
+export const BIOMEDICAL_DEFAULT_EXCLUSIONS = [
+  'Proposal is for 1 Prototype Unit + Cloud Dashboard only, not for mass production.',
+  'Device is for indicative batch monitoring only, not a certified Personal Dosimeter.',
+  'AERB, CDSCO, BIS, CE, ISO 13485, Type Approval & Govt. certifications not included.',
+  'NABL Lab Calibration & Calibration Certificate not included, only in-house calibration will be done.',
+  'Clinical trials, hospital trials & ethical approval not in our scope.',
+  'In case of Radiation Source / X-Ray facility & Radiation Safety Officer to be arranged by Client.',
+  'Client to provide final specs, Dose Limits, Alarm Thresholds, Logo & one Single Point of Contact.',
+  'Damage due to misuse, drop, water, over-charging or unauthorized opening not covered in warranty.',
+  'Any change in specs after approval & delay in payment/approval will extend delivery timeline & cost extra.'
+];
+
 const stateFromGstinCache = new Map();
 const MAX_STATE_CACHE_SIZE = 250;
 

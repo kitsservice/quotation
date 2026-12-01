@@ -11,7 +11,7 @@ import { formatNumber, formatDate } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
 import { exportToPdf, printDocument } from '../services/pdfGenerator';
 import { KitsDocumentHeader, KitsDocumentFooter } from './KitsHeaderFooter';
-import { HARDWARE_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_TERMS } from '../utils/gstHelper';
+import { HARDWARE_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_EXCLUSIONS, BIOMEDICAL_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_TERMS } from '../utils/gstHelper';
 import DocumentConvertMenu from './DocumentConvertMenu';
 import PrintableChallanSheet from './PrintableChallanSheet';
 
@@ -284,9 +284,12 @@ function QuotationPreview({
     ? (rawAdvPercent === 50 ? Math.max(0, grandTotal - advanceAmount) : parseFloat(safeQuotation.balanceDue) || 0)
     : Math.max(0, grandTotal - advanceAmount);
 
+  const isBioMedical = safeQuotation.category === 'BioMedical Solutions' ||
+    safeQuotation.categoryName?.includes('BIOMEDICAL');
+
   const exclusionsList = Array.isArray(safeQuotation.notesExclusions) && safeQuotation.notesExclusions.length > 0
     ? safeQuotation.notesExclusions
-    : (isSoftware ? SOFTWARE_DEFAULT_EXCLUSIONS : HARDWARE_DEFAULT_EXCLUSIONS);
+    : (isSoftware ? SOFTWARE_DEFAULT_EXCLUSIONS : (isBioMedical ? BIOMEDICAL_DEFAULT_EXCLUSIONS : HARDWARE_DEFAULT_EXCLUSIONS));
 
   return (
     <div className={isPrintOnly ? "w-full" : "space-y-6 pb-20"}>
