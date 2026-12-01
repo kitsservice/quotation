@@ -36,6 +36,7 @@ function buildFormDataFromQuote(quote, proformaInvoices) {
     const inferredState = quote.clientState || (quote.clientGstin ? getStateFromGstin(quote.clientGstin)?.state : '');
     const detectedCategory = quote.category || (
       quote.categoryName?.includes('SOFTWARE') ? 'Software' :
+      quote.categoryName?.includes('BIOMEDICAL') ? 'BioMedical Solutions' :
       quote.categoryName?.includes('PRODUCT') ? 'Product' : 'Automation Work'
     );
     const isSw = detectedCategory === 'Software';
@@ -552,7 +553,7 @@ function ProformaManager({
       documentType: 'Proforma Invoice',
       isProforma: true,
       category: formData.category || (isSoftware ? 'Software' : 'Automation Work'),
-      categoryName: isSoftware ? 'SOFTWARE DEVELOPMENT' : (formData.category === 'Product' ? 'PRODUCT SUPPLY' : 'AUTOMATION WORK'),
+      categoryName: isSoftware ? 'SOFTWARE DEVELOPMENT' : (formData.category === 'BioMedical Solutions' ? 'BIOMEDICAL SOLUTIONS' : (formData.category === 'Product' ? 'PRODUCT SUPPLY' : 'AUTOMATION WORK')),
       linkedQuotationNumber: formData.linkedQuotationNumber || '',
       linkedQuotationId: formData.linkedQuotationId || '',
       customerPoNo: formData.customerPoNo || '',
@@ -851,6 +852,7 @@ function ProformaManager({
                     <option value="Automation Work">Automation Work</option>
                     <option value="Product">Product</option>
                     <option value="Software">Software</option>
+                    <option value="BioMedical Solutions">BioMedical Solutions</option>
                   </select>
                 </div>
 
@@ -1551,6 +1553,7 @@ function ProformaManager({
                           <span className={`text-[8.5px] px-1.5 py-0.2 rounded font-semibold border ${
                             inv.category === 'Software' ? 'bg-purple-50 text-purple-700 border-purple-200' :
                             inv.category === 'Product' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                            inv.category === 'BioMedical Solutions' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                             'bg-blue-50 text-blue-700 border-blue-200'
                           }`}>
                             {inv.category || 'Automation Work'}

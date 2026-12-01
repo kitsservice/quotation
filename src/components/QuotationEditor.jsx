@@ -12,7 +12,8 @@ import {
   MapPin,
   Cpu,
   Package,
-  Laptop
+  Laptop,
+  Activity
 } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
@@ -61,6 +62,17 @@ const QUOTATION_CATEGORIES = [
     sectionTitle: '1. SOFTWARE DEVELOPMENT',
     tableHeaderTitle: 'Sales Quotation For Software Solutions',
     categoryName: 'SOFTWARE DEVELOPMENT'
+  },
+  {
+    id: 'BioMedical Solutions',
+    label: 'BioMedical Solutions',
+    icon: Activity,
+    badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    description: 'Biomedical equipment, medical robotics, diagnostic systems & healthcare automation',
+    openingNote: 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the supply of BioMedical Solutions.',
+    sectionTitle: '1. BIOMEDICAL SOLUTIONS',
+    tableHeaderTitle: 'Sales Quotation For BioMedical Solutions',
+    categoryName: 'BIOMEDICAL SOLUTIONS'
   }
 ];
 
@@ -80,8 +92,10 @@ function QuotationEditor({
     if (quotation) {
       const detectedCategory = quotation.category || (
         quotation.categoryName?.includes('SOFTWARE') ? 'Software' :
+        quotation.categoryName?.includes('BIOMEDICAL') ? 'BioMedical Solutions' :
         quotation.categoryName?.includes('PRODUCT') ? 'Product' : 'Automation Work'
       );
+      const matchedCategory = QUOTATION_CATEGORIES.find(c => c.id === detectedCategory) || QUOTATION_CATEGORIES[0];
       const isSw = detectedCategory === 'Software';
       const cleanPhone = isSw
         ? ((companySettings?.phone || '9823042432').replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ').replace(/\s+/g, ' ').replace(/^[/\s,-]+|[/\s,-]+$/g, '').trim() || '9823042432')
@@ -100,13 +114,11 @@ function QuotationEditor({
         fromText: initialFrom,
         subject: quotation.subject || '',
         salutation: quotation.salutation || 'Dear Sir / Madam,',
-        openingNote: quotation.openingNote || (isSw 
-          ? 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the development and deployment of Software Solutions.'
-          : 'With reference to our technical discussion, we are pleased to submit our commercial proposal for the supply of Automation Work.'),
-        sectionTitle: quotation.sectionTitle || (isSw ? '1. SOFTWARE DEVELOPMENT' : '1. AUTOMATION WORK'),
-        tableHeaderTitle: quotation.tableHeaderTitle || (isSw ? 'Sales Quotation For Software Solutions' : 'Sales Quotation For Automation Work'),
+        openingNote: quotation.openingNote || matchedCategory.openingNote,
+        sectionTitle: quotation.sectionTitle || matchedCategory.sectionTitle,
+        tableHeaderTitle: quotation.tableHeaderTitle || matchedCategory.tableHeaderTitle,
         category: detectedCategory,
-        categoryName: quotation.categoryName || (isSw ? 'SOFTWARE DEVELOPMENT' : 'AUTOMATION WORK'),
+        categoryName: quotation.categoryName || matchedCategory.categoryName,
         validityDays: quotation.validityDays || 30,
         deliveryTerms: quotation.deliveryTerms || (isSw ? 'Within 2–4 weeks from technical sign-off' : 'Within 1–2 weeks'),
         gstTerms: quotation.gstTerms || '18% Extra',
@@ -516,9 +528,11 @@ function QuotationEditor({
                 onChange={(e) => handleCategorySelect(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer appearance-none"
               >
-                <option value="Automation Work">Automation Work</option>
-                <option value="Product">Product</option>
-                <option value="Software">Software</option>
+                {QUOTATION_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label}
+                  </option>
+                ))}
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>

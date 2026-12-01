@@ -76,6 +76,7 @@ function TaxInvoiceEditor({
 
       const detectedCategory = initialSource.category || (
         initialSource.categoryName?.includes('SOFTWARE') ? 'Software' :
+        initialSource.categoryName?.includes('BIOMEDICAL') ? 'BioMedical Solutions' :
         initialSource.categoryName?.includes('PRODUCT') ? 'Product' :
         (Array.isArray(initialSource.items) && initialSource.items.some(it => {
           const code = String(it.hsnCode || it.hsn || '');
@@ -207,6 +208,7 @@ function TaxInvoiceEditor({
 
     const detectedCategory = selected.category || (
       selected.categoryName?.includes('SOFTWARE') ? 'Software' :
+      selected.categoryName?.includes('BIOMEDICAL') ? 'BioMedical Solutions' :
       selected.categoryName?.includes('PRODUCT') ? 'Product' :
       (Array.isArray(selected.items) && selected.items.some(it => {
         const code = String(it.hsnCode || it.hsn || '');
@@ -431,7 +433,7 @@ function TaxInvoiceEditor({
       isTaxInvoice: true,
       isProforma: false,
       category: formData.category || (isSoftware ? 'Software' : 'Automation Work'),
-      categoryName: isSoftware ? 'SOFTWARE DEVELOPMENT' : (formData.category === 'Product' ? 'PRODUCT SUPPLY' : 'AUTOMATION WORK'),
+      categoryName: isSoftware ? 'SOFTWARE DEVELOPMENT' : (formData.category === 'BioMedical Solutions' ? 'BIOMEDICAL SOLUTIONS' : (formData.category === 'Product' ? 'PRODUCT SUPPLY' : 'AUTOMATION WORK')),
       quotationNumber: formData.invoiceNo,
       invoiceNo: formData.invoiceNo,
       date: formData.date,
@@ -566,6 +568,7 @@ function TaxInvoiceEditor({
                     <option value="Automation Work">Automation Work</option>
                     <option value="Product">Product</option>
                     <option value="Software">Software</option>
+                    <option value="BioMedical Solutions">BioMedical Solutions</option>
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
