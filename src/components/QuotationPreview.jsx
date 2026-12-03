@@ -125,6 +125,20 @@ function KitsBankDetailsBox({ companySettings, title = 'Official Banking Coordin
   );
 }
 
+function OptionalNotesBox({ notes, compact = false }) {
+  if (!notes) return null;
+  return (
+    <div className={`border border-slate-300 bg-slate-50 rounded-lg ${compact ? 'px-3.5 py-2.5 space-y-1' : 'px-4 py-3 space-y-1.5'}`}>
+      <h3 className={`${compact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-[13px]'} font-bold text-[#0f245c] uppercase tracking-wider`}>
+        Additional Notes
+      </h3>
+      <div className={`${compact ? 'text-[11.5px] sm:text-xs' : 'text-xs sm:text-[13px]'} text-slate-800 leading-relaxed whitespace-pre-line break-words`}>
+        {notes}
+      </div>
+    </div>
+  );
+}
+
 function KitsSignatoryBlock({ companySettings, noteText = null }) {
   return (
     <div className="pt-6 sm:pt-8 flex justify-between items-end">
@@ -325,6 +339,16 @@ function QuotationPreview({
   const exclusionsList = Array.isArray(safeQuotation.notesExclusions) && safeQuotation.notesExclusions.length > 0
     ? safeQuotation.notesExclusions
     : (isSoftware ? SOFTWARE_DEFAULT_EXCLUSIONS : (isBioMedical ? BIOMEDICAL_DEFAULT_EXCLUSIONS : HARDWARE_DEFAULT_EXCLUSIONS));
+
+  const optionalNotes = useMemo(() => {
+    if (typeof safeQuotation.notes !== 'string') return '';
+    return safeQuotation.notes.replace(/\r\n/g, '\n').trim();
+  }, [safeQuotation.notes]);
+
+  const hasProformaCustomDeclarations = Boolean(
+    optionalNotes &&
+    (/proforma invoice/i.test(optionalNotes) || /tax invoice/i.test(optionalNotes))
+  );
 
   return (
     <div className={isPrintOnly ? "w-full" : "space-y-6 pb-20"}>
@@ -1090,10 +1114,20 @@ function QuotationPreview({
                 {/* Statutory Declarations & Client Notes */}
                 <div className="space-y-2 text-xs sm:text-[12.5px] text-slate-800 leading-relaxed pl-2 border-l-2 border-slate-300">
                   <div className="font-bold text-slate-900 uppercase text-xs">Statutory Declarations:</div>
-                  <p>1. This is a preliminary Proforma Invoice, not a Tax Invoice. Statutory Tax Invoice with official E-Way Bill will be issued on dispatch.</p>
-                  <p>2. Please mention the Proforma Invoice reference number ({safeQuotation.quotationNumber}) in the bank remittance remarks.</p>
-                  <p>3. Material inspection to be completed within 3 days of intimation before dispatch.</p>
+                  {hasProformaCustomDeclarations ? (
+                    <div className="whitespace-pre-line break-words">{optionalNotes}</div>
+                  ) : (
+                    <>
+                      <p>1. This is a preliminary Proforma Invoice, not a Tax Invoice. Statutory Tax Invoice with official E-Way Bill will be issued on dispatch.</p>
+                      <p>2. Please mention the Proforma Invoice reference number ({safeQuotation.quotationNumber}) in the bank remittance remarks.</p>
+                      <p>3. Material inspection to be completed within 3 days of intimation before dispatch.</p>
+                    </>
+                  )}
                 </div>
+
+                {!hasProformaCustomDeclarations && (
+                  <OptionalNotesBox notes={optionalNotes} compact />
+                )}
 
                 {/* Sign-off & Authorized Signatory */}
                 <KitsSignatoryBlock 
@@ -1339,7 +1373,7 @@ function QuotationPreview({
               <KitsDocumentHeader companySettings={companySettings} />
 
               {/* Body Content of Page 2 */}
-              <div className="flex-1 py-4 space-y-6">
+              <div className={`flex-1 py-4 ${optionalNotes ? 'space-y-4' : 'space-y-6'}`}>
                 
                 {/* Title: Notes / Exclusions */}
                 <div>
@@ -1358,15 +1392,18 @@ function QuotationPreview({
                   ))}
                 </div>
 
+                {/* Optional Additional Notes (only shown if user entered notes) */}
+                <OptionalNotesBox notes={optionalNotes} />
+
                 {/* Closing Line */}
-                <div className="pt-10">
+                <div className={optionalNotes ? 'pt-5' : 'pt-10'}>
                   <p className="font-medium text-slate-900 text-xs sm:text-[13px]">
                     {safeQuotation.closingNote || 'We look forward to valued order.'}
                   </p>
                 </div>
 
                 {/* Sign-off */}
-                <div className="pt-8">
+                <div className={optionalNotes ? 'pt-4' : 'pt-8'}>
                   <div className="font-bold text-sm tracking-tight text-[#0f245c] uppercase whitespace-nowrap">
                     {companySettings?.name || 'KITS ROBOTICS & AUTOMATION PVT.LTD.'}
                   </div>
