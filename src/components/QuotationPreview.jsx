@@ -229,6 +229,8 @@ function QuotationPreview({
         ? parseFloat(item.taxableAmount)
         : (item.amount !== undefined && !isNaN(item.amount) ? parseFloat(item.amount) : calculatedTaxable);
 
+      const gstRate = item.gstRate !== undefined && !isNaN(item.gstRate) ? parseFloat(item.gstRate) : 18;
+
       return {
         id: item.id || `item-${idx}`,
         title: item.title || item.name || (isSoftware ? 'Software Solution' : 'Equipment / Automation Work'),
@@ -238,6 +240,7 @@ function QuotationPreview({
         qty,
         unitPrice: rate,
         discountPercent: disc,
+        gstRate,
         taxableAmount
       };
     });
@@ -247,31 +250,63 @@ function QuotationPreview({
   const totalTaxable = useMemo(() => items.reduce((sum, item) => sum + item.taxableAmount, 0), [items]);
 
   // Tax calculations
-  const hasTax = safeQuotation.applyTax !== undefined 
-    ? Boolean(safeQuotation.applyTax) 
-    : (safeQuotation.hasTax !== undefined 
-        ? Boolean(safeQuotation.hasTax) 
-        : (!isSoftware && (Number(safeQuotation.cgst) > 0 || Number(safeQuotation.sgst) > 0 || Number(safeQuotation.igst) > 0 || Number(safeQuotation.taxAmount) > 0)));
+  const rawItemsGst = useMemo(() => {
+    return items.reduce((sum, item) => sum + ((item.taxableAmount * (item.gstRate ?? 18)) / 100), 0);
+  }, [items]);
 
-  const isIntraState = safeQuotation.isIntraState !== undefined 
-    ? safeQuotation.isIntraState 
-    : (safeQuotation.clientState ? safeQuotation.clientState.toLowerCase().includes('maharashtra') : true);
+  const savedGstSum =
+    (Number(safeQuotation.cgst ?? safeQuotation.cgstAmount ?? 0) || 0) +
+    (Number(safeQuotation.sgst ?? safeQuotation.sgstAmount ?? 0) || 0) +
+    (Number(safeQuotation.igst ?? safeQuotation.igstAmount ?? 0) || 0);
 
-  const cgstVal = hasTax ? (safeQuotation.cgst !== undefined 
-    ? safeQuotation.cgst 
-    : (safeQuotation.cgstAmount !== undefined ? safeQuotation.cgstAmount : (isIntraState ? Math.round(totalTaxable * 0.09) : 0))) : 0;
+  const explicitTaxFlag = safeQuotation.applyTax !== undefined
+    ? Boolean(safeQuotation.applyTax)
+    : (safeQuotation.hasTax !== undefined ? Boolean(safeQuotation.hasTax) : null);
 
-  const sgstVal = hasTax ? (safeQuotation.sgst !== undefined 
-    ? safeQuotation.sgst 
-    : (safeQuotation.sgstAmount !== undefined ? safeQuotation.sgstAmount : (isIntraState ? Math.round(totalTaxable * 0.09) : 0))) : 0;
+  const hasTax = explicitTaxFlag !== null
+    ? explicitTaxFlag
+    : (
+        savedGstSum > 0 ||
+        Number(safeQuotation.totalGst || 0) > 0 ||
+        Number(safeQuotation.taxAmount || 0) > 0 ||
+        (!isTaxInvoiceDoc && !isDeliveryChallanDoc && rawItemsGst > 0)
+      );
 
-  const igstVal = hasTax ? (safeQuotation.igst !== undefined 
-    ? safeQuotation.igst 
-    : (safeQuotation.igstAmount !== undefined ? safeQuotation.igstAmount : (!isIntraState ? Math.round(totalTaxable * 0.18) : 0))) : 0;
+  const isIntraState = safeQuotation.isIntraState !== undefined
+    ? safeQuotation.isIntraState
+    : (safeQuotation.clientState
+        ? safeQuotation.clientState.toLowerCase().includes('maharashtra')
+        : (safeQuotation.clientGstin ? String(safeQuotation.clientGstin).startsWith('27') : true));
 
-  const grandTotal = hasTax 
-    ? (safeQuotation.grandTotal || (totalTaxable + (isIntraState ? (cgstVal + sgstVal) : igstVal)))
+  const cgstVal = hasTax ? (safeQuotation.cgst !== undefined
+    ? Number(safeQuotation.cgst) || 0
+    : (safeQuotation.cgstAmount !== undefined ? Number(safeQuotation.cgstAmount) || 0 : (isIntraState ? Math.round(rawItemsGst / 2) : 0))) : 0;
+
+  const sgstVal = hasTax ? (safeQuotation.sgst !== undefined
+    ? Number(safeQuotation.sgst) || 0
+    : (safeQuotation.sgstAmount !== undefined ? Number(safeQuotation.sgstAmount) || 0 : (isIntraState ? Math.round(rawItemsGst / 2) : 0))) : 0;
+
+  const igstVal = hasTax ? (safeQuotation.igst !== undefined
+    ? Number(safeQuotation.igst) || 0
+    : (safeQuotation.igstAmount !== undefined ? Number(safeQuotation.igstAmount) || 0 : (!isIntraState ? Math.round(rawItemsGst) : 0))) : 0;
+
+  const computedGstTotal = hasTax ? (isIntraState ? (cgstVal + sgstVal) : igstVal) : 0;
+  const totalGstVal = hasTax
+    ? (computedGstTotal > 0 ? computedGstTotal : (Number(safeQuotation.totalGst ?? safeQuotation.taxAmount ?? 0) || 0))
+    : 0;
+
+  const grandTotal = hasTax
+    ? (Number(safeQuotation.grandTotal) || (totalTaxable + totalGstVal))
     : totalTaxable;
+
+  const uniformGstRate = useMemo(() => {
+    const taxableItems = items.filter(it => it.taxableAmount > 0 && it.gstRate > 0);
+    if (taxableItems.length === 0) return null;
+    const firstRate = taxableItems[0].gstRate;
+    return taxableItems.every(it => it.gstRate === firstRate) ? firstRate : null;
+  }, [items]);
+
+  const gstRowLabel = uniformGstRate !== null ? `GST (${uniformGstRate}%)` : 'GST';
 
   const rawAdvPercent = safeQuotation.advancePercent;
   const advancePercent = rawAdvPercent === 50 ? 75 : (rawAdvPercent || 75);
@@ -1244,6 +1279,28 @@ function QuotationPreview({
                           {formatNumber(totalTaxable, 0)}
                         </td>
                       </tr>
+
+                      {/* GST & Total Including GST Rows */}
+                      {hasTax && totalGstVal > 0 && (
+                        <>
+                          <tr className="font-semibold text-slate-800 border-t border-black bg-white">
+                            <td className="py-1 px-3 text-right border-r border-black" colSpan="4">
+                              {gstRowLabel}
+                            </td>
+                            <td className="py-1 px-3 text-right font-mono font-bold text-slate-900">
+                              {formatNumber(totalGstVal, 0)}
+                            </td>
+                          </tr>
+                          <tr className="font-bold text-slate-950 border-t border-black bg-slate-100">
+                            <td className="py-1.5 px-3 text-right border-r border-black uppercase" colSpan="4">
+                              Including GST
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-mono font-black text-slate-950">
+                              ₹{formatNumber(grandTotal, 0)}
+                            </td>
+                          </tr>
+                        </>
+                      )}
                     </tbody>
 
                   </table>

@@ -133,8 +133,13 @@ function ShareModal({
   // Compute total quantity and total amount
   const items = Array.isArray(quotation.items) ? quotation.items : [];
   const totalQty = quotation.totalQuantity || items.reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
-  const taxableAmount = parseFloat(quotation.taxableAmount) || items.reduce((sum, item) => sum + (parseFloat(item.taxableAmount) || (parseFloat(item.qty) * parseFloat(item.unitPrice || item.rate)) || 0), 0);
-  const grandTotal = parseFloat(quotation.grandTotal || quotation.totalAmount) || taxableAmount;
+  const taxableAmount = parseFloat(quotation.totalTaxable ?? quotation.taxableAmount) || items.reduce((sum, item) => sum + (parseFloat(item.taxableAmount) || (parseFloat(item.qty) * parseFloat(item.unitPrice || item.rate)) || 0), 0);
+  const explicitGst = (Number(quotation.totalGst ?? quotation.taxAmount ?? 0) || 0) ||
+    ((Number(quotation.cgst ?? quotation.cgstAmount ?? 0) || 0) +
+     (Number(quotation.sgst ?? quotation.sgstAmount ?? 0) || 0) +
+     (Number(quotation.igst ?? quotation.igstAmount ?? 0) || 0));
+  const grandTotal = parseFloat(quotation.grandTotal || quotation.totalAmount) || (taxableAmount + explicitGst);
+  const gstAmount = explicitGst > 0 ? explicitGst : Math.max(0, Math.round(grandTotal - taxableAmount));
 
   const isSoftware = quotation.category === 'Software' || quotation.categoryName?.includes('SOFTWARE');
   const rawContactPhone = companySettings?.phone || '9823042432 / 7385582242';
@@ -231,7 +236,7 @@ ${quotation.subject ? `*Subject:* ${quotation.subject}\n` : ''}-----------------
 ${items.map((item, i) => `${i + 1}. ${item.title || item.name} | Qty: ${item.qty} | Rate: ₹${formatNumber(item.unitPrice || item.rate, 0)} | Total: ₹${formatNumber(item.taxableAmount || (item.qty * (item.unitPrice || item.rate)), 0)}`).join('\n')}
 ----------------------------------------
 *Total Quantity:* ${totalQty}
-*TOTAL AMOUNT:* ₹${formatNumber(grandTotal, 0)}
+${gstAmount > 0 ? `*Total:* ₹${formatNumber(taxableAmount, 0)}\n*GST:* ₹${formatNumber(gstAmount, 0)}\n*Including GST:* ₹${formatNumber(grandTotal, 0)}` : `*TOTAL AMOUNT:* ₹${formatNumber(grandTotal, 0)}`}
 ----------------------------------------
 *General Terms:*
 • Delivery: ${quotation.deliveryTerms || 'Within 1–2 weeks'}
