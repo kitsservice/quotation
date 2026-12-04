@@ -13,7 +13,9 @@ import {
   Cpu,
   Package,
   Laptop,
-  Activity
+  Activity,
+  AlertCircle,
+  X
 } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
@@ -145,6 +147,7 @@ function QuotationEditor({
         notesExclusions: (Array.isArray(quotation.notesExclusions) && quotation.notesExclusions.length > 0)
           ? quotation.notesExclusions
           : [...getDefaultExclusionsForCategory(detectedCategory)],
+        importantNote: quotation.importantNote || '',
         notes: quotation.notes || '',
         items: (quotation.items || []).map(it => ({
           ...it,
@@ -189,6 +192,7 @@ function QuotationEditor({
       freightTerms: 'As Actual',
       paymentTerms: HARDWARE_DEFAULT_TERMS,
       warrantyTerms: '12 months from the date of installation OR 13 months from the date of invoice.',
+      importantNote: '',
       notes: '',
       notesExclusions: DEFAULT_EXCLUSIONS,
       closingNote: 'We look forward to valued order.'
@@ -196,6 +200,7 @@ function QuotationEditor({
   });
 
   const [showExclusions, setShowExclusions] = useState(false);
+  const [showImportantNote, setShowImportantNote] = useState(() => Boolean(quotation?.importantNote?.trim()));
 
   // Handle client selection from existing directory (autofills the text boxes)
   const handleClientSelect = (clientId) => {
@@ -870,6 +875,68 @@ function QuotationEditor({
                 </span>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Optional Important Note directly under the table */}
+        {(!showImportantNote && !formData.importantNote?.trim()) ? (
+          <div className="px-5 py-3 bg-amber-50/30 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center space-x-2 text-xs text-slate-600">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span className="font-semibold text-slate-700">Important Note (Optional)</span>
+              <span className="text-[11px] text-slate-400 hidden sm:inline">
+                — Displays directly under the table on Page 1 if added
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowImportantNote(true)}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white hover:bg-amber-50 text-amber-800 text-xs font-bold rounded-xl border border-amber-300/80 shadow-2xs transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="w-3.5 h-3.5 text-amber-600" />
+              <span>Add Important Note</span>
+            </button>
+          </div>
+        ) : (
+          <div className="px-5 py-3.5 bg-amber-50/40 border-t border-amber-200/80 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <label
+                  htmlFor="quotation-important-note"
+                  className="text-xs font-bold text-amber-950 uppercase tracking-wider"
+                >
+                  Important Note (Optional)
+                </label>
+                <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-200">
+                  Shown under table on Page 1
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormData(prev => ({ ...prev, importantNote: '' }));
+                  setShowImportantNote(false);
+                }}
+                className="inline-flex items-center space-x-1 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                title="Remove Important Note"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Remove</span>
+              </button>
+            </div>
+            <textarea
+              id="quotation-important-note"
+              rows={2}
+              autoFocus={showImportantNote && !formData.importantNote}
+              value={formData.importantNote || ''}
+              onChange={(e) => setFormData({ ...formData, importantNote: e.target.value })}
+              placeholder="Enter an important note to highlight directly below the quotation table (optional)..."
+              className="w-full px-3 py-2 bg-white border border-amber-300/80 rounded-xl text-xs text-slate-800 font-medium leading-relaxed placeholder:text-slate-400 placeholder:font-normal focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all"
+            />
+            <p className="text-[10px] text-slate-500">
+              If added, this important note will appear cleanly right below the items table on Page 1 of the Quotation PDF.
+            </p>
           </div>
         )}
       </div>

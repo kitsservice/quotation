@@ -340,6 +340,11 @@ function QuotationPreview({
     ? safeQuotation.notesExclusions
     : (isSoftware ? SOFTWARE_DEFAULT_EXCLUSIONS : (isBioMedical ? BIOMEDICAL_DEFAULT_EXCLUSIONS : HARDWARE_DEFAULT_EXCLUSIONS));
 
+  const importantNote = useMemo(() => {
+    if (typeof safeQuotation.importantNote !== 'string') return '';
+    return safeQuotation.importantNote.replace(/\r\n/g, '\n').trim();
+  }, [safeQuotation.importantNote]);
+
   const optionalNotes = useMemo(() => {
     if (typeof safeQuotation.notes !== 'string') return '';
     return safeQuotation.notes.replace(/\r\n/g, '\n').trim();
@@ -1339,6 +1344,18 @@ function QuotationPreview({
 
                   </table>
                 </div>
+
+                {/* Optional Important Note directly under the table */}
+                {importantNote && (
+                  <div className="border border-amber-400 bg-amber-50/75 rounded-lg px-3 py-2 text-xs sm:text-[12px] text-slate-900">
+                    <div className="font-bold text-amber-950 uppercase tracking-wide text-[10.5px] sm:text-[11px] mb-0.5">
+                      Important Note:
+                    </div>
+                    <div className="whitespace-pre-line break-words font-medium text-slate-800 leading-snug">
+                      {importantNote}
+                    </div>
+                  </div>
+                )}
 
                 {/* General Terms & Conditions */}
                 <div className="pt-2.5 space-y-1.5 text-xs sm:text-[12.5px] text-slate-900">

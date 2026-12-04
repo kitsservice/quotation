@@ -60,6 +60,7 @@ export function cleanDocumentForSharing(doc) {
     transporterName,
     dispatchPlace,
     sourceQuotationNumber,
+    importantNote,
     notes,
     createdAt
   } = doc;
@@ -128,6 +129,7 @@ export function cleanDocumentForSharing(doc) {
     transporterName: transporterName || '',
     dispatchPlace: dispatchPlace || '',
     sourceQuotationNumber: sourceQuotationNumber || '',
+    importantNote: importantNote || '',
     notes: notes || '',
     createdAt: createdAt || new Date().toISOString()
   };
