@@ -1202,7 +1202,7 @@ function QuotationPreview({
                   <div className="text-right space-y-1 text-xs sm:text-[13px] font-medium">
                     <div>
                       <span className="font-semibold text-slate-800">Quotation No: </span>
-                      <span className="font-bold font-mono text-slate-950">{safeQuotation.quotationNumber || 'KITS/AKL/001'}</span>
+                      <span className="font-bold font-mono text-slate-950">{safeQuotation.quotationNumber || 'KITS/AKL/QTN/001'}</span>
                     </div>
                     <div>
                       <span className="font-semibold text-slate-800">Date: </span>

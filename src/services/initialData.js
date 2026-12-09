@@ -11,7 +11,7 @@ export const defaultCompanySettings = {
   email: 'info@kitstechsolutions.com',
   phone: '9823042432 / 7385582242 / 9453536807',
   website: 'www.kitstechsolutions.com',
-  quotationPrefix: 'KITS/AKL',
+  quotationPrefix: 'KITS/AKL/QTN',
   bankName: 'CITY UNION BANK',
   bankAccountName: 'KITS ROBOTICS & AUTOMATION PVT.LTD.',
   accountNumber: '510909010369706',

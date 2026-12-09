@@ -421,9 +421,9 @@ function SettingsModal({
                   <label className="block font-semibold text-slate-700 mb-1">Quotation Ref Prefix</label>
                   <input
                     type="text"
-                    value={formData.quotationPrefix || 'KITS/QUO'}
+                    value={formData.quotationPrefix || 'KITS/AKL/QTN'}
                     onChange={(e) => setFormData({ ...formData, quotationPrefix: e.target.value })}
-                    placeholder="e.g. KITS/QUO"
+                    placeholder="e.g. KITS/AKL/QTN"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white"
                   />
                 </div>

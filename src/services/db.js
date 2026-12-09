@@ -307,6 +307,10 @@ export function normalizeCompanySettings(settings) {
   if (!settings.branch || settings.branch === 'Akola Branch' || settings.branch === 'Akola') {
     settings.branch = 'Akola Branch';
   }
+  const currentPrefix = (settings.quotationPrefix || '').trim();
+  if (!currentPrefix || currentPrefix === 'KITS/AKL' || currentPrefix === 'KITS/QUO') {
+    settings.quotationPrefix = 'KITS/AKL/QTN';
+  }
   if (Array.isArray(settings.defaultTerms)) {
     settings.defaultTerms = settings.defaultTerms.map(t => {
       if (typeof t === 'string' && (t.includes('50% in advance') || t.includes('100% in advance'))) {
@@ -348,17 +352,29 @@ const TRAILING_DIGITS_REGEX = /(\d+)$/;
 const DC_PREFIX_REGEX = /^DC-/i;
 const INV_PREFIX_REGEX = /^INV-/i;
 
-// Sequential Quotation Number Generator starting strictly from 1 (e.g. KITS/AKL/026/11/001)
-export function generateNextQuotationNumber(existingQuotes = [], prefix = 'KITS/AKL') {
-  const d = new Date();
-  const currentYear = d.getFullYear().toString().slice(-2);
-  const currentMonth = (d.getMonth() + 1).toString().padStart(2, '0');
-  const basePrefix = `${prefix}/0${currentYear}/${currentMonth}/`;
+// Sequential Quotation Number Generator starting strictly from 1 (e.g. KITS/AKL/QTN/001)
+export function generateNextQuotationNumber(existingQuotes = [], prefix = 'KITS/AKL/QTN') {
+  const cleanPrefix = (prefix || 'KITS/AKL/QTN').trim().replace(/\/+$/, '') || 'KITS/AKL/QTN';
+  const basePrefix = `${cleanPrefix}/`;
 
   let maxSeq = 0;
   const list = Array.isArray(existingQuotes) ? existingQuotes : [];
   for (let i = 0; i < list.length; i++) {
-    const qNum = list[i]?.quotationNumber;
+    const item = list[i];
+    if (!item) continue;
+    if (
+      item.isDeliveryChallan ||
+      item.isProforma ||
+      item.isTaxInvoice ||
+      item.documentType === 'Delivery Challan' ||
+      item.documentType === 'Proforma Invoice' ||
+      item.documentType === 'Tax Invoice' ||
+      item.documentType === 'Final Invoice' ||
+      item.documentType === 'Invoice'
+    ) {
+      continue;
+    }
+    const qNum = item.quotationNumber;
     if (qNum) {
       if (qNum.startsWith(basePrefix)) {
         const num = parseInt(qNum.slice(basePrefix.length).trim(), 10);

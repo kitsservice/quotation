@@ -160,7 +160,7 @@ function QuotationEditor({
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
-    const generatedRef = generateNextQuotationNumber(existingQuotations, companySettings?.quotationPrefix || 'KITS/AKL');
+    const generatedRef = generateNextQuotationNumber(existingQuotations, companySettings?.quotationPrefix || 'KITS/AKL/QTN');
 
     return {
       id: '',
