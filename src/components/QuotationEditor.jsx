@@ -20,6 +20,7 @@ import {
 import { formatCurrency } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
 import { generateNextQuotationNumber } from '../services/db';
+import { notify } from '../utils/uiFeedback';
 import { 
   getStateFromGstin, 
   isIntraStateSupply,
@@ -458,7 +459,7 @@ function QuotationEditor({
   // Submit Handler
   const handleSubmit = (andView = false) => {
     if (!formData.clientName.trim()) {
-      alert('Please enter the Customer / Client Name in the Customer Details text box.');
+      notify('Please enter the Customer / Client Name in the Customer Details box.', 'warning');
       return;
     }
 
@@ -486,9 +487,10 @@ function QuotationEditor({
     <div className="space-y-6 pb-20 animate-in fade-in duration-200">
       
       {/* Top Header */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <button
+            type="button"
             onClick={onCancel}
             className="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/80 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0"
             title="Back to Quotations List"
@@ -496,11 +498,29 @@ function QuotationEditor({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
               {quotation ? 'Edit Quotation' : 'Create Quotation'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5 font-medium">Prepare a professional proposal for your customer</p>
           </div>
+        </div>
+
+        <div className="flex items-center space-x-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleSubmit(false)}
+            className="px-3.5 py-2 border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors shadow-2xs cursor-pointer"
+          >
+            Save Draft
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSubmit(true)}
+            className="flex items-center space-x-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm shadow-blue-600/20 active:scale-95 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Save &amp; Preview</span>
+          </button>
         </div>
       </div>
 

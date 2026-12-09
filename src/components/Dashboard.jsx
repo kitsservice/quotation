@@ -49,22 +49,30 @@ function Dashboard({
   onConvertToProforma,
   onConvertDocument
 }) {
-  const [timeRange] = useState('Last 30 Days');
+  const [timeRange, setTimeRange] = useState('All Records');
+  const [showTimeMenu, setShowTimeMenu] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateMenu, setShowCreateMenu] = useState(false);
+  const [referenceTimestamp] = useState(() => Date.now());
 
-  // Auto close create dropdown menu on outside click or Escape
+  // Auto close create dropdown & period menu on outside click or Escape
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (!e.target.closest('.dashboard-create-dropdown')) {
         setShowCreateMenu(false);
       }
+      if (!e.target.closest('.dashboard-time-dropdown')) {
+        setShowTimeMenu(false);
+      }
     };
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setShowCreateMenu(false);
+      if (e.key === 'Escape') {
+        setShowCreateMenu(false);
+        setShowTimeMenu(false);
+      }
     };
 
-    if (showCreateMenu) {
+    if (showCreateMenu || showTimeMenu) {
       document.addEventListener('mousedown', handleOutsideClick);
       document.addEventListener('keydown', handleKeyDown);
       return () => {
@@ -72,7 +80,7 @@ function Dashboard({
         document.removeEventListener('keydown', handleKeyDown);
       };
     }
-  }, [showCreateMenu]);
+  }, [showCreateMenu, showTimeMenu]);
 
   // Partition strictly genuine commercial quotations (excluding Proformas, Tax Invoices, Delivery Challans)
   const genuineQuotations = useMemo(() => {
@@ -95,8 +103,21 @@ function Dashboard({
     });
   }, [quotations]);
 
+  const scopedQuotations = useMemo(() => {
+    if (timeRange === 'All Records') return genuineQuotations;
+    const now = new Date(referenceTimestamp);
+    const cutoff = new Date(referenceTimestamp);
+    if (timeRange === 'Last 30 Days') cutoff.setDate(now.getDate() - 30);
+    else if (timeRange === 'Last 90 Days') cutoff.setDate(now.getDate() - 90);
+    else if (timeRange === 'This Year') cutoff.setMonth(0, 1);
+    return genuineQuotations.filter(q => {
+      const d = new Date(q.date || q.createdAt);
+      return isNaN(d.getTime()) || d >= cutoff;
+    });
+  }, [genuineQuotations, timeRange, referenceTimestamp]);
+
   // Exact calculations from genuine quotation data in a single optimized pass
-  const { metrics, funnelStages } = useMemo(() => {
+  const { metrics, funnelStages, monthlyTrend } = useMemo(() => {
     let totalValue = 0;
     let wonValue = 0;
     let totalCost = 0;
@@ -108,7 +129,7 @@ function Dashboard({
     let reviewValue = 0;
     let wonCount = 0;
 
-    genuineQuotations.forEach(q => {
+    scopedQuotations.forEach(q => {
       if (!q) return;
       const gTotal = Number(q.grandTotal || 0);
       totalValue += gTotal;
@@ -146,9 +167,9 @@ function Dashboard({
     const outstandingValue = totalValue - wonValue;
     const totalProfit = totalValue - totalCost;
     const avgMargin = totalValue > 0 ? ((totalProfit / totalValue) * 100).toFixed(1) : 0;
-    const winRate = genuineQuotations.length > 0 ? Math.round((approvedCount / genuineQuotations.length) * 100) : 0;
+    const winRate = scopedQuotations.length > 0 ? Math.round((approvedCount / scopedQuotations.length) * 100) : 0;
 
-    const proposalCount = genuineQuotations.length;
+    const proposalCount = scopedQuotations.length;
     const proposalValue = totalValue;
     const activeNegotiationCount = reviewCount > 0 ? reviewCount : Math.max(0, proposalCount - wonCount);
     const activeNegotiationValue = reviewValue > 0 ? reviewValue : Math.max(0, proposalValue - wonValue);
@@ -158,9 +179,42 @@ function Dashboard({
     const stage3Pct = proposalCount > 0 ? Math.round((proformaCount / proposalCount) * 100) : 0;
     const stage4Pct = proposalCount > 0 ? Math.round((wonCount / proposalCount) * 100) : 0;
 
+    // 6-month live chart aggregation
+    const now = new Date(referenceTimestamp);
+    const months = [];
+    for (let m = 5; m >= 0; m--) {
+      const dt = new Date(now.getFullYear(), now.getMonth() - m, 1);
+      months.push({
+        key: `${dt.getFullYear()}-${dt.getMonth()}`,
+        label: dt.toLocaleString('en-US', { month: 'short' }),
+        quoted: 0,
+        won: 0
+      });
+    }
+    const monthMap = new Map(months.map(m => [m.key, m]));
+    scopedQuotations.forEach(q => {
+      const d = new Date(q.date || q.createdAt);
+      if (isNaN(d.getTime())) return;
+      const bucket = monthMap.get(`${d.getFullYear()}-${d.getMonth()}`);
+      if (bucket) {
+        const val = Number(q.grandTotal || 0);
+        bucket.quoted += val;
+        if (q.status === 'Approved' || q.status === 'Converted to PO') {
+          bucket.won += val;
+        }
+      }
+    });
+    const maxMonthlyVal = Math.max(1, ...months.map(m => m.quoted));
+    const trendPoints = months.map((m, idx) => {
+      const x = 60 + idx * 88;
+      const yQuoted = 155 - Math.round((m.quoted / maxMonthlyVal) * 125);
+      const yWon = 155 - Math.round((m.won / maxMonthlyVal) * 125);
+      return { ...m, x, yQuoted, yWon };
+    });
+
     return {
       metrics: {
-        totalCount: genuineQuotations.length,
+        totalCount: scopedQuotations.length,
         totalValue,
         wonValue,
         outstandingValue,
@@ -171,6 +225,7 @@ function Dashboard({
         avgMargin,
         winRate
       },
+      monthlyTrend: { points: trendPoints, maxVal: maxMonthlyVal },
       funnelStages: [
         {
           id: 'stage-proposals',
@@ -218,12 +273,12 @@ function Dashboard({
         }
       ]
     };
-  }, [genuineQuotations]);
+  }, [scopedQuotations, referenceTimestamp]);
 
   // Filtered quotations for the dashboard proposals table
   const filteredQuotations = useMemo(() => {
     const s = (searchTerm || searchQuery || '').trim().toLowerCase();
-    return genuineQuotations.filter(q => {
+    return scopedQuotations.filter(q => {
       if (!s) return true;
       return (
         (q.quotationNumber || '').toLowerCase().includes(s) ||
@@ -233,7 +288,7 @@ function Dashboard({
         (q.category || '').toLowerCase().includes(s)
       );
     });
-  }, [genuineQuotations, searchTerm, searchQuery]);
+  }, [scopedQuotations, searchTerm, searchQuery]);
 
   // Real recent activity derived strictly from actual quotations
   const recentActivities = useMemo(() => {
@@ -287,20 +342,42 @@ function Dashboard({
       {/* Dashboard Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Dashboard</h1>
-          <p className="text-xs text-slate-500 mt-0.5 font-medium">Overview of KITS ROBOTICS & AUTOMATION PVT.LTD. operations</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Executive Dashboard</h1>
+          <p className="text-xs text-slate-500 mt-0.5 font-medium">Live commercial overview for KITS ROBOTICS &amp; AUTOMATION PVT.LTD.</p>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <div className="relative">
+        <div className="flex items-center space-x-2.5">
+          <div className="relative dashboard-time-dropdown">
             <button
               type="button"
-              className="flex items-center space-x-2 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+              onClick={() => setShowTimeMenu(prev => !prev)}
+              className="flex items-center space-x-2 px-3.5 py-2 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             >
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+              <Calendar className="w-3.5 h-3.5 text-blue-600" />
               <span>{timeRange}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${showTimeMenu ? 'rotate-180' : ''}`} />
             </button>
+
+            {showTimeMenu && (
+              <div className="dropdown-enter absolute right-0 top-full mt-1.5 z-40 w-44 bg-white rounded-2xl border border-slate-200 shadow-xl p-1.5 text-left">
+                {['All Records', 'Last 30 Days', 'Last 90 Days', 'This Year'].map(range => (
+                  <button
+                    key={range}
+                    type="button"
+                    onClick={() => {
+                      setTimeRange(range);
+                      setShowTimeMenu(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                      timeRange === range ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{range}</span>
+                    {timeRange === range && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Create Commercial Document Dropdown */}
@@ -308,11 +385,11 @@ function Dashboard({
             <button
               type="button"
               onClick={() => setShowCreateMenu(prev => !prev)}
-              className="flex items-center space-x-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-slate-900/25 border border-slate-800 active:scale-95 cursor-pointer"
+              className="flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-600/20 active:scale-95 cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-blue-400" />
+              <Plus className="w-4 h-4" />
               <span>Create Document</span>
-              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showCreateMenu ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-3.5 h-3.5 text-blue-200 transition-transform duration-200 ${showCreateMenu ? 'rotate-180' : ''}`} />
             </button>
 
             {showCreateMenu && (
@@ -444,178 +521,175 @@ function Dashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Card 1: Total Quotations */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+        <div className="ui-card-interactive p-5">
           <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-              <FileText className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+              <FileText className="w-4.5 h-4.5" />
             </div>
-            <span className="flex items-center text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-              <ArrowUpRight className="w-3 h-3 mr-0.5" /> Live
+            <span className="inline-flex items-center text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full">
+              Active
             </span>
           </div>
           <div className="mt-4">
-            <div className="text-xs font-bold text-slate-500">Total Quotations</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">{metrics.totalCount}</div>
-            <p className="text-[10px] text-slate-400 mt-0.5">Commercial offers on record</p>
+            <div className="text-xs font-semibold text-slate-500">Total Quotations</div>
+            <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{metrics.totalCount}</div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Commercial offers on record</p>
           </div>
         </div>
 
         {/* Card 2: Approved / Won Orders */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+        <div className="ui-card-interactive p-5">
           <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
-              <FileCheck2 className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <FileCheck2 className="w-4.5 h-4.5" />
             </div>
-            <span className="flex items-center text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+            <span className="inline-flex items-center text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-full tabular-nums">
               <ArrowUpRight className="w-3 h-3 mr-0.5" /> {metrics.winRate}%
             </span>
           </div>
           <div className="mt-4">
-            <div className="text-xs font-bold text-slate-500">Approved Orders</div>
-            <div className="text-2xl font-black text-emerald-600 mt-1">{formatCurrency(metrics.wonValue)}</div>
-            <p className="text-[10px] text-slate-400 mt-0.5">{metrics.approvedCount} confirmed client POs</p>
+            <div className="text-xs font-semibold text-slate-500">Approved Orders</div>
+            <div className="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{formatCurrency(metrics.wonValue)}</div>
+            <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">{metrics.approvedCount} confirmed client POs</p>
           </div>
         </div>
 
         {/* Card 3: Total Pipeline Value */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+        <div className="ui-card-interactive p-5">
           <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
-              <Receipt className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+              <Receipt className="w-4.5 h-4.5" />
             </div>
-            <span className="flex items-center text-[11px] font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
-              <ArrowUpRight className="w-3 h-3 mr-0.5" /> Pipeline
+            <span className="inline-flex items-center text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-full">
+              Pipeline
             </span>
           </div>
           <div className="mt-4">
-            <div className="text-xs font-bold text-slate-500">Total Quotation Value</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">{formatCurrency(metrics.totalValue)}</div>
-            <p className="text-[10px] text-slate-400 mt-0.5">Sum of all proposals</p>
+            <div className="text-xs font-semibold text-slate-500">Total Quotation Value</div>
+            <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{formatCurrency(metrics.totalValue)}</div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Sum of all proposals</p>
           </div>
         </div>
 
         {/* Card 4: Est. Margin / Outstanding */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+        <div className="ui-card-interactive p-5">
           <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-              <Clock className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
+              <Clock className="w-4.5 h-4.5" />
             </div>
-            <span className="flex items-center text-[11px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
-              <ArrowUpRight className="w-3 h-3 mr-0.5" /> {metrics.avgMargin}%
+            <span className="inline-flex items-center text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 px-2.5 py-0.5 rounded-full tabular-nums">
+              {metrics.avgMargin}%
             </span>
           </div>
           <div className="mt-4">
-            <div className="text-xs font-bold text-slate-500">Est. Gross Margin</div>
-            <div className="text-2xl font-black text-slate-900 mt-1">{formatCurrency(metrics.totalProfit)}</div>
-            <p className="text-[10px] text-slate-400 mt-0.5">{metrics.avgMargin}% average markup</p>
+            <div className="text-xs font-semibold text-slate-500">Est. Gross Margin</div>
+            <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{formatCurrency(metrics.totalProfit)}</div>
+            <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">{metrics.avgMargin}% average markup</p>
           </div>
         </div>
 
       </div>
 
       {/* Row 2: Revenue Overview (2/3) + Sales Funnel (1/3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         
-        {/* Revenue Overview Line Chart Card */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+        {/* Revenue Overview Live Chart Card */}
+        <div className="lg:col-span-2 ui-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Revenue Overview</h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">Automation work trend across billing quarters</p>
+              <h2 className="text-sm font-bold text-slate-900">Quotation &amp; Won Trend</h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">6-month quoted pipeline vs approved orders</p>
             </div>
             <div className="flex items-center space-x-4 text-xs font-medium">
               <div className="flex items-center space-x-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                <span className="text-slate-600">This Month</span>
+                <span className="text-slate-600">Quoted</span>
               </div>
               <div className="flex items-center space-x-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                <span className="text-slate-400">Last Month</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <span className="text-slate-600">Approved / Won</span>
               </div>
             </div>
           </div>
 
-          {/* SVG Smooth Bezier Line Chart */}
-          <div className="relative w-full h-64 pt-4">
-            <svg viewBox="0 0 540 200" className="w-full h-full overflow-visible">
+          {/* Live 6-Month SVG Trend */}
+          <div className="relative w-full h-60 pt-2">
+            <svg viewBox="0 0 540 195" className="w-full h-full overflow-visible">
               <defs>
                 <linearGradient id="blueGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.25" />
+                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
                   <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
               {/* Grid Lines */}
-              <line x1="40" y1="20" x2="520" y2="20" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-              <line x1="40" y1="65" x2="520" y2="65" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-              <line x1="40" y1="110" x2="520" y2="110" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-              <line x1="40" y1="155" x2="520" y2="155" stroke="#f1f5f9" strokeWidth="1" />
+              <line x1="44" y1="30" x2="520" y2="30" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
+              <line x1="44" y1="72" x2="520" y2="72" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
+              <line x1="44" y1="114" x2="520" y2="114" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
+              <line x1="44" y1="155" x2="520" y2="155" stroke="#e2e8f0" strokeWidth="1" />
 
               {/* Y Axis Labels */}
-              <text x="32" y="24" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">5L</text>
-              <text x="32" y="69" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">3L</text>
-              <text x="32" y="114" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">1L</text>
-              <text x="32" y="159" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">0</text>
+              <text x="36" y="34" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">
+                {monthlyTrend.maxVal >= 100000 ? `${(monthlyTrend.maxVal / 100000).toFixed(1)}L` : `${Math.round(monthlyTrend.maxVal / 1000)}k`}
+              </text>
+              <text x="36" y="76" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">
+                {monthlyTrend.maxVal >= 100000 ? `${((monthlyTrend.maxVal * 0.66) / 100000).toFixed(1)}L` : `${Math.round((monthlyTrend.maxVal * 0.66) / 1000)}k`}
+              </text>
+              <text x="36" y="118" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">
+                {monthlyTrend.maxVal >= 100000 ? `${((monthlyTrend.maxVal * 0.33) / 100000).toFixed(1)}L` : `${Math.round((monthlyTrend.maxVal * 0.33) / 1000)}k`}
+              </text>
+              <text x="36" y="159" textAnchor="end" className="text-[10px] fill-slate-400 font-mono">0</text>
 
               {metrics.totalCount > 0 ? (
                 <>
-                  {/* Last Month Line (Grey Curve) */}
-                  <path
-                    d="M 60 135 C 130 145, 170 120, 220 125 C 270 130, 310 95, 360 105 C 410 115, 460 90, 500 80"
-                    fill="none"
-                    stroke="#cbd5e1"
-                    strokeWidth="2.5"
-                    strokeDasharray="4 3"
-                  />
-
-                  {/* This Month Area Gradient */}
-                  <path
-                    d="M 60 140 C 130 110, 160 130, 220 90 C 270 55, 330 120, 390 60 C 440 20, 480 70, 500 85 L 500 155 L 60 155 Z"
+                  {/* Area under quoted line */}
+                  <polygon
+                    points={`60,155 ${monthlyTrend.points.map(p => `${p.x},${p.yQuoted}`).join(' ')} 500,155`}
                     fill="url(#blueGradient)"
                   />
 
-                  {/* This Month Line (Bright Blue Bezier Curve) */}
-                  <path
-                    d="M 60 140 C 130 110, 160 130, 220 90 C 270 55, 330 120, 390 60 C 440 20, 480 70, 500 85"
+                  {/* Quoted Line */}
+                  <polyline
+                    points={monthlyTrend.points.map(p => `${p.x},${p.yQuoted}`).join(' ')}
                     fill="none"
                     stroke="#2563eb"
-                    strokeWidth="3.5"
+                    strokeWidth="3"
                     strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
 
-                  {/* Data points */}
-                  <circle cx="60" cy="140" r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
-                  <circle cx="140" cy="118" r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
-                  <circle cx="220" cy="90" r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
-                  <circle cx="310" cy="95" r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
-                  <circle cx="390" cy="60" r="5" fill="#2563eb" stroke="#ffffff" strokeWidth="2.5" />
-                  <circle cx="500" cy="85" r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
+                  {/* Won Line */}
+                  <polyline
+                    points={monthlyTrend.points.map(p => `${p.x},${p.yWon}`).join(' ')}
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth="2.5"
+                    strokeDasharray="5 4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
 
-                  {/* Peak Tooltip Pill */}
-                  <g transform="translate(345, 22)">
-                    <rect width="90" height="22" rx="6" fill="#0f172a" />
-                    <polygon points="40,22 50,22 45,27" fill="#0f172a" />
-                    <text x="45" y="15" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="bold">
-                      {formatCurrency(metrics.wonValue)}
-                    </text>
-                  </g>
+                  {monthlyTrend.points.map((p) => (
+                    <g key={p.key}>
+                      <circle cx={p.x} cy={p.yQuoted} r="4.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2">
+                        <title>{`${p.label}: Quoted ${formatCurrency(p.quoted)} | Won ${formatCurrency(p.won)}`}</title>
+                      </circle>
+                      <circle cx={p.x} cy={p.yWon} r="3.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
+                    </g>
+                  ))}
                 </>
               ) : (
-                <g>
-                  <line x1="40" y1="155" x2="520" y2="155" stroke="#3b82f6" strokeWidth="2" strokeDasharray="4 4" />
-                  <text x="280" y="130" textAnchor="middle" className="text-xs fill-slate-400 font-medium">
-                    No quotation sales data recorded yet.
-                  </text>
-                </g>
+                <text x="280" y="120" textAnchor="middle" className="text-xs fill-slate-400 font-medium">
+                  No quotation sales data recorded yet.
+                </text>
               )}
 
               {/* X Axis Month Labels */}
-              <text x="60" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Jul</text>
-              <text x="148" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Aug</text>
-              <text x="236" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Sep</text>
-              <text x="324" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Oct</text>
-              <text x="412" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Nov</text>
-              <text x="500" y="180" textAnchor="middle" className="text-[10px] fill-slate-400 font-semibold">Dec</text>
+              {monthlyTrend.points.map((p) => (
+                <text key={p.key} x={p.x} y="180" textAnchor="middle" className="text-[10px] fill-slate-500 font-semibold">
+                  {p.label}
+                </text>
+              ))}
             </svg>
           </div>
         </div>
@@ -813,10 +887,10 @@ function Dashboard({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600">
-                <thead className="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200">
+                <thead className="ui-table-header">
                   <tr>
                     <th className="py-3 px-4">Quotation Ref</th>
-                    <th className="py-3 px-4">Customer & Subject</th>
+                    <th className="py-3 px-4">Customer &amp; Subject</th>
                     <th className="py-3 px-4">Date / Validity</th>
                     <th className="py-3 px-4 text-right">Amount (Incl. GST)</th>
                     <th className="py-3 px-4 text-center">Status</th>
@@ -828,14 +902,18 @@ function Dashboard({
                     const statusStyle = STATUS_CONFIG[quote.status] || STATUS_CONFIG.Draft;
 
                     return (
-                      <tr key={quote.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={quote.id} className="hover:bg-blue-50/30 transition-colors">
                         
                         {/* Quotation Ref & Rev */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-slate-900 font-mono text-xs">
+                            <button
+                              type="button"
+                              onClick={() => onViewQuotation(quote)}
+                              className="font-bold text-slate-900 hover:text-blue-600 font-mono text-xs tabular-nums cursor-pointer"
+                            >
                               {quote.quotationNumber}
-                            </span>
+                            </button>
                             <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded font-bold border border-slate-200">
                               {quote.revision || 'Rev 0'}
                             </span>
@@ -880,10 +958,10 @@ function Dashboard({
 
                         {/* Amount */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="font-bold text-slate-900 text-xs font-mono">
+                          <div className="font-bold text-slate-900 text-xs tabular-nums">
                             {formatCurrency(quote.grandTotal)}
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-slate-400 tabular-nums">
                             Taxable: {formatCurrency(quote.totalTaxable || quote.subtotal)}
                           </div>
                         </td>

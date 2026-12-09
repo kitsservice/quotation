@@ -24,6 +24,7 @@ import { generateNextDeliveryChallanNumber, generateNextDemoChallanNumber } from
 import { exportToPdf, printDocument } from '../services/pdfGenerator';
 import { KitsDocumentHeader, KitsDocumentFooter } from './KitsHeaderFooter';
 import DocumentConvertMenu from './DocumentConvertMenu';
+import { notify, confirmAction } from '../utils/uiFeedback';
 export { default as PrintableChallanSheet } from './PrintableChallanSheet';
 
 const REMOVAL_PURPOSES = [
@@ -200,7 +201,7 @@ function DeliveryChallanManager({
         onViewQuotation(found, isDemoModule ? 'demo-challans' : 'challans');
       }
     } else {
-      alert(`Referenced document "${docNumber}" not found in current records.`);
+      notify(`Referenced document "${docNumber}" not found in current records.`, 'warning');
     }
   };
 
@@ -531,7 +532,7 @@ function DeliveryChallanManager({
       await exportToPdf('printable-delivery-challan', `${filenamePrefix}${sanitizedNumber}.pdf`);
     } catch (err) {
       console.error('Failed to export Delivery Challan PDF:', err);
-      alert('Error downloading Delivery Challan PDF: ' + err.message + '\n\nTip: You can use the "Print" button to directly Save as PDF.');
+      notify('Error exporting PDF: ' + err.message + '. You can use Print → Save as PDF instead.', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -855,10 +856,14 @@ function DeliveryChallanManager({
                           {onDeleteChallan && (
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`Are you sure you want to delete delivery challan ${ch.challanNo || ch.quotationNumber}?`)) {
-                                  onDeleteChallan(ch.id);
-                                }
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: 'Delete Delivery Challan?',
+                                  message: `Are you sure you want to delete ${ch.challanNo || ch.quotationNumber}?`,
+                                  confirmLabel: 'Delete Challan',
+                                  variant: 'danger'
+                                });
+                                if (ok) onDeleteChallan(ch.id);
                               }}
                               title="Delete Challan"
                               className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"

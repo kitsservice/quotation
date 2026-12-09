@@ -14,6 +14,7 @@ import { KitsDocumentHeader, KitsDocumentFooter } from './KitsHeaderFooter';
 import { HARDWARE_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_EXCLUSIONS, BIOMEDICAL_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_TERMS } from '../utils/gstHelper';
 import DocumentConvertMenu from './DocumentConvertMenu';
 import PrintableChallanSheet from './PrintableChallanSheet';
+import { notify } from '../utils/uiFeedback';
 
 const parsedTermsCache = new Map();
 
@@ -198,7 +199,7 @@ function QuotationPreview({
       await exportToPdf(containerId || 'printable-quotation', filename);
     } catch (err) {
       console.error('PDF export failed:', err);
-      alert('Error downloading PDF: ' + err.message + '\n\nTip: You can use the "Print" button right next to Download to directly Save as PDF.');
+      notify('Error downloading PDF: ' + err.message + '. Use Print → Save as PDF instead.', 'error');
     } finally {
       setIsExporting(false);
     }

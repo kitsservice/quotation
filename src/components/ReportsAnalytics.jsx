@@ -419,9 +419,9 @@ function ReportsAnalytics({
             </button>
           )}
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center space-x-2.5">
-              <span>Reports & Analytics</span>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center space-x-2.5">
+              <span>Reports &amp; Analytics</span>
+              <span className="text-[10px] uppercase font-semibold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                 Live Data
               </span>
             </h1>
@@ -487,7 +487,7 @@ function ReportsAnalytics({
       </div>
 
       {/* Sub-Tabs: Overview, Quotations, Invoices, Collections */}
-      <div className="flex items-center space-x-2 border-b border-slate-200/80 overflow-x-auto custom-scrollbar">
+      <div className="inline-flex items-center p-1 bg-slate-200/60 rounded-xl border border-slate-200/80 overflow-x-auto max-w-full scrollbar-none">
         {[
           { id: 'Overview', label: 'Executive Overview', icon: BarChart3 },
           { id: 'Quotations', label: `Quotations (${quotationsOnly.length})`, icon: FileText },
@@ -495,17 +495,18 @@ function ReportsAnalytics({
           { id: 'Payments', label: 'Payments & Ledger', icon: IndianRupee }
         ].map((tab) => {
           const Icon = tab.icon;
+          const active = activeSubTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveSubTab(tab.id)}
-              className={`pb-3 px-4 text-xs font-bold transition-colors border-b-2 flex items-center space-x-2 shrink-0 cursor-pointer ${
-                activeSubTab === tab.id
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-400 hover:text-slate-700'
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 shrink-0 cursor-pointer ${
+                active
+                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className={`w-3.5 h-3.5 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
               <span>{tab.label}</span>
             </button>
           );
@@ -520,81 +521,81 @@ function ReportsAnalytics({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
             {/* Metric 1: Invoiced Revenue */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+            <div className="ui-card-interactive p-5">
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
-                  <Receipt className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+                  <Receipt className="w-4.5 h-4.5" />
                 </div>
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-full tabular-nums">
                   {taxInvoicesOnly.length} Invoices
                 </span>
               </div>
               <div className="mt-4">
-                <div className="text-xs font-bold text-slate-500">Total Billed Revenue</div>
-                <div className="text-2xl font-black text-slate-900 mt-1 font-mono">
+                <div className="text-xs font-semibold text-slate-500">Total Billed Revenue</div>
+                <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
                   {formatCurrency(metrics.invoicedRevenue, false)}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
-                  Tax Collected: <strong className="text-slate-700 font-mono">{formatCurrency(metrics.taxCollected, false)}</strong>
+                  Tax Collected: <strong className="text-slate-700 tabular-nums">{formatCurrency(metrics.taxCollected, false)}</strong>
                 </div>
               </div>
             </div>
 
             {/* Metric 2: Proforma Advance Pipeline */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+            <div className="ui-card-interactive p-5">
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
-                  <FileCheck2 className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600">
+                  <FileCheck2 className="w-4.5 h-4.5" />
                 </div>
-                <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-100 px-2.5 py-0.5 rounded-full tabular-nums">
                   {proformaOnly.length} Proformas
                 </span>
               </div>
               <div className="mt-4">
-                <div className="text-xs font-bold text-slate-500">Proforma Value</div>
-                <div className="text-2xl font-black text-slate-900 mt-1 font-mono">
+                <div className="text-xs font-semibold text-slate-500">Proforma Value</div>
+                <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
                   {formatCurrency(metrics.proformaValue, false)}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
-                  Advance Receivable: <strong className="text-purple-700 font-mono">{formatCurrency(metrics.advanceCollected, false)}</strong>
+                  Advance Receivable: <strong className="text-purple-700 tabular-nums">{formatCurrency(metrics.advanceCollected, false)}</strong>
                 </div>
               </div>
             </div>
 
             {/* Metric 3: Quotation Pipeline */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+            <div className="ui-card-interactive p-5">
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-                  <FileText className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+                  <FileText className="w-4.5 h-4.5" />
                 </div>
-                <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full tabular-nums">
                   {metrics.quoteCount} Quotes
                 </span>
               </div>
               <div className="mt-4">
-                <div className="text-xs font-bold text-slate-500">Quotation Pipeline</div>
-                <div className="text-2xl font-black text-slate-900 mt-1 font-mono">
+                <div className="text-xs font-semibold text-slate-500">Quotation Pipeline</div>
+                <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
                   {formatCurrency(metrics.quotedValue, false)}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
-                  Win Rate: <strong className="text-blue-700 font-mono">{metrics.conversionRate}%</strong>
+                  Win Rate: <strong className="text-blue-700 tabular-nums">{metrics.conversionRate}%</strong>
                 </div>
               </div>
             </div>
 
             {/* Metric 4: Goods Dispatches */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow">
+            <div className="ui-card-interactive p-5">
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-                  <Truck className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
+                  <Truck className="w-4.5 h-4.5" />
                 </div>
-                <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 px-2.5 py-0.5 rounded-full tabular-nums">
                   {metrics.challansCount} Challans
                 </span>
               </div>
               <div className="mt-4">
-                <div className="text-xs font-bold text-slate-500">Consignments Shipped</div>
-                <div className="text-2xl font-black text-slate-900 mt-1 font-mono">
+                <div className="text-xs font-semibold text-slate-500">Consignments Shipped</div>
+                <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
                   {metrics.dispatchedUnits} <span className="text-sm font-bold text-slate-500">Units</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
@@ -853,7 +854,7 @@ function ReportsAnalytics({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
+                <thead className="ui-table-header">
                   <tr>
                     <th className="py-3 px-4">Ref #</th>
                     <th className="py-3 px-4">Date</th>

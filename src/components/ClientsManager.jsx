@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { getStateFromGstin } from '../utils/gstHelper';
 import { formatCurrency, formatDate } from '../utils/formatters';
+import { notify, confirmAction } from '../utils/uiFeedback';
 
 function classifyDocument(doc) {
   if (!doc) {
@@ -158,7 +159,7 @@ function ClientsManager({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!formData.companyName.trim()) {
-      alert('Please enter company name');
+      notify('Please enter the company name.', 'warning');
       return;
     }
 
@@ -359,9 +360,9 @@ function ClientsManager({
             </button>
           )}
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Customers Management</h1>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Customers Directory</h1>
             <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              Directory of clients auto-synced with Commercial Quotations, Proforma, Invoices, and Delivery Challans.
+              Auto-synced with Commercial Quotations, Proforma, Invoices, and Delivery Challans.
             </p>
           </div>
         </div>
@@ -377,40 +378,40 @@ function ClientsManager({
 
       {/* Top Global Statistics Strip - Slim & Compact */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+        <div className="ui-card-interactive px-4 py-3 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Customers</span>
-            <span className="text-lg font-black text-slate-900 font-mono mt-0.5 block">{globalStats.totalCustomers}</span>
+            <span className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5 block">{globalStats.totalCustomers}</span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <Building2 className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+        <div className="ui-card-interactive px-4 py-3 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Billed Revenue</span>
-            <span className="text-lg font-black text-emerald-700 font-mono mt-0.5 block">{formatCurrency(globalStats.totalBilled, false)}</span>
+            <span className="text-lg font-extrabold text-emerald-700 tabular-nums mt-0.5 block">{formatCurrency(globalStats.totalBilled, false)}</span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <Receipt className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+        <div className="ui-card-interactive px-4 py-3 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Quotation Pipeline</span>
-            <span className="text-lg font-black text-blue-700 font-mono mt-0.5 block">{formatCurrency(globalStats.totalQuoted, false)}</span>
+            <span className="text-lg font-extrabold text-blue-700 tabular-nums mt-0.5 block">{formatCurrency(globalStats.totalQuoted, false)}</span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <FileText className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+        <div className="ui-card-interactive px-4 py-3 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Consignments</span>
-            <span className="text-lg font-black text-amber-700 font-mono mt-0.5 block">{globalStats.customersWithChallans} Clients</span>
+            <span className="text-lg font-extrabold text-amber-700 tabular-nums mt-0.5 block">{globalStats.customersWithChallans} Clients</span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <Truck className="w-4 h-4" />
@@ -739,10 +740,14 @@ function ClientsManager({
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (window.confirm(`Are you sure you want to delete customer "${client.companyName}"?`)) {
-                              onDeleteClient(client.id);
-                            }
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: 'Delete Customer?',
+                              message: `Are you sure you want to delete "${client.companyName}" from your customers directory?`,
+                              confirmLabel: 'Delete Customer',
+                              variant: 'danger'
+                            });
+                            if (ok) onDeleteClient(client.id);
                           }}
                           title="Delete Customer"
                           className="p-1 sm:p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"

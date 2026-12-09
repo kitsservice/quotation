@@ -9,7 +9,8 @@ import {
   Users,
   BarChart3, 
   Settings,
-  X
+  X,
+  ShieldCheck
 } from 'lucide-react';
 import kitsLogoSrc from '../assets/kits-logo.jpg';
 
@@ -29,7 +30,7 @@ function Sidebar({
 }) {
   const navSections = useMemo(() => [
     {
-      title: 'Core Modules',
+      title: 'Workspace',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'quotes', label: 'Quotations', icon: FileText, badge: quotationsCount },
@@ -40,14 +41,14 @@ function Sidebar({
       ]
     },
     {
-      title: 'Management',
+      title: 'Directory & Insights',
       items: [
         { id: 'clients', label: 'Customers', icon: Users, badge: customersCount },
         { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
       ]
     },
     {
-      title: 'Preferences',
+      title: 'System',
       items: [
         { id: 'settings', label: 'Settings & Company', icon: Settings, action: onOpenSettings },
       ]
@@ -71,28 +72,27 @@ function Sidebar({
       {isOpen && (
         <div 
           onClick={onClose}
-          className="lg:hidden fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-40 transition-opacity animate-in fade-in duration-200"
+          className="lg:hidden fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-40 transition-opacity animate-in fade-in duration-200"
           aria-hidden="true"
         />
       )}
 
-      {/* Main Sidebar Shell */}
+      {/* Main Sidebar Shell: Full drawer on mobile, expandable/icon-rail on desktop */}
       <aside 
-        className={`no-print fixed lg:static inset-y-0 left-0 z-50 bg-[#091122] text-slate-300 flex flex-col shrink-0 h-full border-r border-slate-800/90 select-none transition-all duration-300 ease-in-out ${
+        className={`no-print fixed lg:static inset-y-0 left-0 z-50 bg-[#0b1220] text-slate-300 flex flex-col shrink-0 h-full border-r border-slate-800/90 select-none transition-all duration-250 ease-in-out ${
           isOpen 
-            ? 'w-68 translate-x-0 shadow-2xl lg:shadow-none' 
-            : '-translate-x-full lg:translate-x-0 lg:w-0 lg:border-r-0 lg:overflow-hidden lg:opacity-0'
+            ? 'w-[260px] translate-x-0 shadow-2xl lg:shadow-none' 
+            : '-translate-x-full lg:translate-x-0 lg:w-[74px]'
         }`}
       >
-        {/* Top Gradient Accent Strip */}
-        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-cyan-400 to-indigo-600 shrink-0"></div>
+        {/* Subtle Brand Top Line */}
+        <div className="h-[3px] w-full bg-gradient-to-r from-blue-500 via-cyan-400 to-indigo-500 shrink-0" />
 
         {/* Brand Header */}
-        <div className="py-4 px-5 border-b border-slate-800/70 shrink-0 bg-slate-900/30">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3 min-w-0">
-              {/* Logo Box with Soft Glowing Glass Effect */}
-              <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-md shadow-blue-950/40 shrink-0 overflow-hidden border border-slate-700/60 flex items-center justify-center">
+        <div className={`py-3.5 border-b border-slate-800/80 shrink-0 bg-slate-900/40 ${isOpen ? 'px-4' : 'px-2.5'}`}>
+          <div className={`flex items-center ${isOpen ? 'justify-between' : 'justify-center'}`}>
+            <div className={`flex items-center min-w-0 ${isOpen ? 'space-x-3' : 'justify-center'}`}>
+              <div className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm shrink-0 overflow-hidden border border-slate-700/70 flex items-center justify-center">
                 <img 
                   src={companySettings?.logoUrl || kitsLogoSrc} 
                   alt="KITS Logo" 
@@ -100,36 +100,43 @@ function Sidebar({
                 />
               </div>
 
-              {/* Company & Product Title */}
-              <div className="min-w-0">
-                <div className="font-extrabold text-[12px] tracking-wider text-white uppercase leading-tight whitespace-nowrap">
-                  KITS ROBOTICS &amp;
+              {isOpen && (
+                <div className="min-w-0">
+                  <div className="font-bold text-[12px] tracking-wide text-white uppercase leading-tight truncate">
+                    KITS ROBOTICS &amp;
+                  </div>
+                  <div className="text-[10px] text-blue-400 font-semibold tracking-wide leading-tight mt-0.5 truncate">
+                    AUTOMATION PVT.LTD.
+                  </div>
                 </div>
-                <div className="text-[10px] text-blue-400 font-semibold tracking-tight leading-tight mt-0.5 whitespace-nowrap">
-                  AUTOMATION PVT.LTD.
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Mobile Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors"
-              title="Close sidebar"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            {isOpen && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
+                title="Close sidebar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* Navigation Sections Area */}
-        <div className="flex-1 px-3 py-3 space-y-5 overflow-y-auto custom-scrollbar">
+        <div className={`flex-1 py-3.5 space-y-5 overflow-y-auto custom-scrollbar ${isOpen ? 'px-3' : 'px-2'}`}>
           {navSections.map((section, sIdx) => (
             <div key={sIdx} className="space-y-1">
-              <div className="text-[9.5px] font-bold tracking-widest text-slate-400 uppercase px-3 pb-1">
-                {section.title}
-              </div>
+              {isOpen ? (
+                <div className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase px-2.5 pb-1">
+                  {section.title}
+                </div>
+              ) : (
+                sIdx > 0 && <div className="mx-2 my-2 border-t border-slate-800/80" />
+              )}
 
               {section.items.map((item) => {
                 const Icon = item.icon;
@@ -139,32 +146,36 @@ function Sidebar({
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => handleNavClick(item)}
-                    className={`w-full group relative flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                    title={!isOpen ? item.label : undefined}
+                    className={`w-full group relative flex items-center ${
+                      isOpen ? 'justify-between px-2.5 py-2' : 'justify-center py-2.5 px-2'
+                    } rounded-xl text-[12.5px] font-medium transition-all duration-150 cursor-pointer ${
                       isActive
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-900/30 font-bold'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                        ? 'bg-blue-600 text-white shadow-sm shadow-blue-950/50 font-semibold'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
                     }`}
                   >
-                    <div className="flex items-center space-x-2.5 min-w-0">
-                      {/* Active Indicator Bar */}
-                      {isActive && (
-                        <div className="w-1 h-4 bg-cyan-300 rounded-full shadow-[0_0_8px_rgba(103,232,249,0.9)] -ml-1 mr-1" />
-                      )}
+                    <div className={`flex items-center min-w-0 ${isOpen ? 'space-x-2.5' : 'justify-center'}`}>
                       <Icon className={`w-4 h-4 shrink-0 transition-colors ${
-                        isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'
+                        isActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-400'
                       }`} />
-                      <span className="truncate">{item.label}</span>
+                      {isOpen && <span className="truncate">{item.label}</span>}
                     </div>
 
-                    {item.badge !== undefined && item.badge > 0 && (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums transition-colors ${
+                    {isOpen && item.badge !== undefined && item.badge > 0 && (
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold tabular-nums transition-colors ${
                         isActive 
                           ? 'bg-white/20 text-white' 
-                          : 'bg-slate-800/90 text-slate-400 border border-slate-700/60 group-hover:border-slate-600 group-hover:text-white'
+                          : 'bg-slate-800/90 text-slate-400 border border-slate-700/70 group-hover:text-slate-200'
                       }`}>
                         {item.badge}
                       </span>
+                    )}
+
+                    {!isOpen && item.badge !== undefined && item.badge > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-blue-400" />
                     )}
                   </button>
                 );
@@ -173,6 +184,25 @@ function Sidebar({
           ))}
         </div>
 
+        {/* Footer Workspace Status */}
+        <div className={`border-t border-slate-800/80 p-3 shrink-0 bg-slate-900/30 ${!isOpen ? 'flex justify-center' : ''}`}>
+          {isOpen ? (
+            <div className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800/90">
+              <div className="flex items-center space-x-2 min-w-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-200 truncate">KITS Studio</div>
+                  <div className="text-[10px] text-slate-500 font-mono truncate">
+                    {companySettings?.gstin || '27AAMCK1536C1ZP'}
+                  </div>
+                </div>
+              </div>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="System Online" />
+            </div>
+          ) : (
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" title="KITS Studio Online" />
+          )}
+        </div>
       </aside>
     </>
   );

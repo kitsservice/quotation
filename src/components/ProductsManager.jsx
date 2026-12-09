@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
 import { COMMON_HSN_CODES } from '../utils/gstHelper';
+import { notify } from '../utils/uiFeedback';
 
 const CATEGORIES = [
   'Robotics', 
@@ -86,7 +87,7 @@ function ProductsManager({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!formData.name.trim()) {
-      alert('Please enter item name');
+      notify('Please enter the catalog item name.', 'warning');
       return;
     }
 
@@ -199,7 +200,7 @@ function ProductsManager({
           return (
             <div 
               key={item.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between space-y-3 group"
+              className="ui-card-interactive p-5 flex flex-col justify-between space-y-3 group"
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between">

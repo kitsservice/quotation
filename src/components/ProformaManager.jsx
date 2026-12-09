@@ -27,6 +27,7 @@ import {
 } from '../utils/gstHelper';
 import TaxInvoiceEditor from './TaxInvoiceEditor';
 import DocumentConvertMenu from './DocumentConvertMenu';
+import { notify, confirmAction } from '../utils/uiFeedback';
 
 function buildFormDataFromQuote(quote, proformaInvoices) {
   const todayStr = new Date().toISOString().split('T')[0];
@@ -367,7 +368,7 @@ function ProformaManager({
       if (fallback && onViewQuotation) {
         onViewQuotation(fallback, 'proforma');
       } else {
-        alert(`Referenced document "${docNumber}" not found in current records.`);
+        notify(`Referenced document "${docNumber}" not found in current records.`, 'warning');
       }
     }
   };
@@ -1689,10 +1690,14 @@ function ProformaManager({
                           {/* Delete */}
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete ${isTaxDoc ? 'Invoice' : 'Proforma Invoice'} ${inv.quotationNumber}?`)) {
-                                if (onDeleteQuotation) onDeleteQuotation(inv.id);
-                              }
+                            onClick={async () => {
+                              const ok = await confirmAction({
+                                title: `Delete ${isTaxDoc ? 'Invoice' : 'Proforma Invoice'}?`,
+                                message: `Are you sure you want to delete ${inv.quotationNumber}? This action cannot be undone.`,
+                                confirmLabel: 'Delete',
+                                variant: 'danger'
+                              });
+                              if (ok && onDeleteQuotation) onDeleteQuotation(inv.id);
                             }}
                             className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                             title="Delete Document"

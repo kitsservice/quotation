@@ -161,7 +161,7 @@ function QuotationsList({
             </button>
           )}
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Quotations</h1>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Quotations</h1>
             <p className="text-xs text-slate-500 mt-0.5 font-medium">
               Manage, track revisions, and export official commercial offers
             </p>
@@ -289,7 +289,7 @@ function QuotationsList({
       </div>
 
       {/* Quotations List Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="ui-card overflow-hidden">
         {filteredQuotations.length === 0 ? (
           <div className="text-center py-16 px-4">
             <div className="w-14 h-14 bg-blue-50 text-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-3">
@@ -312,10 +312,10 @@ function QuotationsList({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200">
+              <thead className="ui-table-header">
                 <tr>
                   <th className="py-3 px-4">Quotation Ref</th>
-                  <th className="py-3 px-4">Customer & Subject</th>
+                  <th className="py-3 px-4">Customer &amp; Subject</th>
                   <th className="py-3 px-4">Date / Validity</th>
                   <th className="py-3 px-4 text-right">Amount (Incl. GST)</th>
                   <th className="py-3 px-4 text-center">Status</th>
@@ -327,14 +327,18 @@ function QuotationsList({
                   const statusStyle = STATUS_CONFIG[quote.status] || STATUS_CONFIG.Draft;
 
                   return (
-                    <tr key={quote.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={quote.id} className="hover:bg-blue-50/30 transition-colors">
                       
                       {/* Quotation Ref & Rev */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex items-center space-x-2">
-                          <span className="font-bold text-slate-900 font-mono text-xs">
+                          <button
+                            type="button"
+                            onClick={() => onViewQuotation(quote)}
+                            className="font-bold text-slate-900 hover:text-blue-600 font-mono text-xs tabular-nums cursor-pointer"
+                          >
                             {quote.quotationNumber}
-                          </span>
+                          </button>
                           <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded font-bold border border-slate-200">
                             {quote.revision || 'Rev 0'}
                           </span>
@@ -379,10 +383,10 @@ function QuotationsList({
 
                       {/* Amount */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="font-bold text-slate-900 text-xs font-mono">
+                        <div className="font-bold text-slate-900 text-xs tabular-nums">
                           {formatCurrency(quote.grandTotal)}
                         </div>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-slate-400 tabular-nums">
                           Taxable: {formatCurrency(quote.totalTaxable || quote.subtotal)}
                         </div>
                       </td>

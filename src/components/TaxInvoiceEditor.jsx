@@ -18,6 +18,7 @@ import {
   getStateFromGstin, 
   isIntraStateSupply 
 } from '../utils/gstHelper';
+import { notify } from '../utils/uiFeedback';
 
 function getTodayString() {
   return new Date().toISOString().split('T')[0];
@@ -421,11 +422,11 @@ function TaxInvoiceEditor({
   // Save / Submit Tax Invoice
   const handleSave = (andView = false) => {
     if (!formData.customerName.trim()) {
-      alert('Please enter or select a customer name.');
+      notify('Please enter or select a customer name.', 'warning');
       return;
     }
     if (formData.items.length === 0) {
-      alert('Please add at least one line item to the Invoice.');
+      notify('Please add at least one line item to the Invoice.', 'warning');
       return;
     }
 

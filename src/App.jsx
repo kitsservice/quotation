@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo, useDeferredValue, laz
 import Sidebar from './components/Sidebar';
 import TopHeader from './components/TopHeader';
 import ErrorBoundary from './components/ErrorBoundary';
+import ConfirmDialog from './components/ConfirmDialog';
+import { subscribeToasts, subscribeConfirm, confirmAction } from './utils/uiFeedback';
 import { 
   getLocalQuotations,
   getLocalClients,
@@ -51,9 +53,23 @@ const MultiDeviceSyncModal = lazy(() => import('./components/MultiDeviceSyncModa
 
 function ModuleLoader() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[360px] w-full space-y-3">
-      <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-      <span className="text-xs font-semibold text-slate-500">Loading module...</span>
+    <div className="space-y-5 w-full animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-7 w-48 bg-slate-200/80 rounded-xl" />
+          <div className="h-3.5 w-72 bg-slate-200/60 rounded-lg" />
+        </div>
+        <div className="h-9 w-36 bg-slate-200/80 rounded-xl" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-28 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+            <div className="h-4 w-24 bg-slate-200/70 rounded" />
+            <div className="h-7 w-32 bg-slate-200/90 rounded-lg" />
+          </div>
+        ))}
+      </div>
+      <div className="h-72 bg-white rounded-2xl border border-slate-200/80" />
     </div>
   );
 }
@@ -201,8 +217,9 @@ export default function App() {
     return null;
   });
 
-  // Toast notifications
+  // Toast notifications & global confirm dialog
   const [toast, setToast] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
 
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -211,6 +228,19 @@ export default function App() {
     }, 3500);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    const unsubToasts = subscribeToasts(({ message, type }) => {
+      showToast(message, type);
+    });
+    const unsubConfirm = subscribeConfirm((payload) => {
+      setConfirmState(payload);
+    });
+    return () => {
+      unsubToasts();
+      unsubConfirm();
+    };
+  }, [showToast]);
 
   // Check incoming shared documents (#share=...) or database transfers (#sync=...)
   useEffect(() => {
@@ -655,7 +685,13 @@ export default function App() {
   }, [activeTab, handleSelectTab]);
 
   const handleDeleteQuotation = useCallback(async (id, skipConfirm = false) => {
-    if (skipConfirm || window.confirm('Are you sure you want to delete this document?')) {
+    const ok = skipConfirm || await confirmAction({
+      title: 'Delete Document?',
+      message: 'Are you sure you want to remove this document? This action cannot be undone.',
+      confirmLabel: 'Delete',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteQuotation(id);
       setQuotations(prev => prev.filter(q => q.id !== id));
       setCurrentQuotation(curr => {
@@ -831,7 +867,13 @@ export default function App() {
   }, [showToast]);
 
   const handleDeleteClient = useCallback(async (id, skipConfirm = false) => {
-    if (skipConfirm || window.confirm('Are you sure you want to delete this client?')) {
+    const ok = skipConfirm || await confirmAction({
+      title: 'Delete Client?',
+      message: 'Are you sure you want to remove this client from your directory?',
+      confirmLabel: 'Delete Client',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteClient(id);
       setClients(prev => prev.filter(c => c.id !== id));
       showToast('Client removed from directory.');
@@ -854,7 +896,13 @@ export default function App() {
   }, [showToast]);
 
   const handleDeleteProduct = useCallback(async (id, skipConfirm = false) => {
-    if (skipConfirm || window.confirm('Are you sure you want to delete this catalog item?')) {
+    const ok = skipConfirm || await confirmAction({
+      title: 'Delete Catalog Item?',
+      message: 'Are you sure you want to delete this catalog item?',
+      confirmLabel: 'Delete Item',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteProduct(id);
       setProducts(prev => prev.filter(p => p.id !== id));
       showToast('Catalog item removed.');
@@ -869,7 +917,7 @@ export default function App() {
   }, [showToast]);
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#f4f7fc] text-slate-800 flex font-sans antialiased">
+    <div className="h-screen w-screen overflow-hidden bg-[#f6f8fb] text-slate-800 flex font-sans antialiased">
       
       {/* Responsive Dark Sidebar */}
       <Sidebar
@@ -892,12 +940,15 @@ export default function App() {
         
         {/* Top Header */}
         <TopHeader
+          activeTab={activeTab}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           onOpenSettings={handleOpenSettings}
           onOpenSync={() => setShowSyncModal(true)}
           companySettings={companySettings}
+          quotations={quotationsOnly}
           onQuickAction={handleNewQuotation}
+          onNavigateTab={handleSelectTab}
           onToggleSidebar={handleToggleSidebar}
           onBack={activeTab !== 'dashboard' || shareQuotation || showSettings || showSyncModal || proformaInitialMode === 'create' || invoicesInitialMode === 'create' || challanInitialMode !== 'list' || demoChallanInitialMode !== 'list' ? handleGoBack : null}
           onRefresh={handleRefreshAll}
@@ -1300,11 +1351,31 @@ export default function App() {
         </div>
       )}
 
+      {/* Styled Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        cancelLabel={confirmState?.cancelLabel}
+        variant={confirmState?.variant}
+        onConfirm={() => {
+          confirmState?.resolve?.(true);
+          setConfirmState(null);
+        }}
+        onCancel={() => {
+          confirmState?.resolve?.(false);
+          setConfirmState(null);
+        }}
+      />
+
       {/* Sleek Bottom-Right Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center space-x-2.5 px-4 py-3 rounded-2xl shadow-xl border bg-slate-900 text-white text-xs font-medium animate-in fade-in slide-in-from-bottom-2 duration-200">
+        <div className="no-print fixed bottom-5 right-5 z-[110] flex items-center space-x-2.5 px-4 py-3 rounded-2xl shadow-xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-sm text-white text-xs font-medium animate-in fade-in slide-in-from-bottom-1 duration-150">
           {toast.type === 'error' ? (
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : toast.type === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
           ) : toast.type === 'info' ? (
             <Info className="w-4 h-4 text-blue-400 shrink-0" />
           ) : (

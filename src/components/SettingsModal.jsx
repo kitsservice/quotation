@@ -29,6 +29,7 @@ import {
   resetToFactoryDefaultData 
 } from '../services/db';
 import { buildFullSyncUrl } from '../utils/shareLink';
+import { notify, confirmAction } from '../utils/uiFeedback';
 
 function SettingsModal({
   isOpen,
@@ -60,7 +61,7 @@ function SettingsModal({
       setSyncLinkCopied(true);
       setTimeout(() => setSyncLinkCopied(false), 2500);
     } catch (err) {
-      alert('Error generating sync link: ' + err.message);
+      notify('Error generating sync link: ' + err.message, 'error');
     }
   };
 
@@ -79,7 +80,7 @@ function SettingsModal({
     if (!file) return;
 
     if (file.size > 1024 * 1024 * 2) {
-      alert('Logo file size should be less than 2MB');
+      notify('Logo file size should be less than 2MB.', 'warning');
       return;
     }
 
@@ -97,7 +98,7 @@ function SettingsModal({
   const handleSaveCompany = (e) => {
     e.preventDefault();
     onSaveCompanySettings(formData);
-    alert('Company settings saved successfully!');
+    notify('Company settings saved successfully!', 'success');
   };
 
   // Test & Save Firebase Config
@@ -195,9 +196,16 @@ function SettingsModal({
 
   // Reset to sample data
   const handleResetData = async () => {
-    if (window.confirm('Are you sure you want to restore the factory default demo data? This will reset quotations, catalog items, and clients.')) {
+    const ok = await confirmAction({
+      title: 'Restore Factory Default Data?',
+      message: 'This will reset quotations, catalog items, and clients to factory default demo data.',
+      confirmLabel: 'Restore Defaults',
+      variant: 'warning'
+    });
+    if (ok) {
       resetToFactoryDefaultData();
       setBackupMessage('Database reset to factory default sample data.');
+      notify('Database reset to factory default sample data.', 'info');
       if (onReloadData) {
         await onReloadData();
       }
@@ -205,8 +213,8 @@ function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200">
+    <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
+      <div className="modal-enter bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/90">
         
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-200 flex items-center justify-between">
