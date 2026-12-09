@@ -514,7 +514,7 @@ export function generateNextTaxInvoiceNumber(existingDocs = [], prefix = 'KITS/I
         if (!isNaN(num) && num > maxSeq) {
           maxSeq = num;
         }
-      } else if (item.documentType === 'Tax Invoice' || item.documentType === 'Final Invoice' || item.isTaxInvoice) {
+      } else if (item.documentType === 'Tax Invoice' || item.documentType === 'Final Invoice' || item.documentType === 'Invoice' || item.isTaxInvoice) {
         const match = numStr.match(TRAILING_DIGITS_REGEX);
         if (match) {
           const num = parseInt(match[1], 10);

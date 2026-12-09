@@ -360,7 +360,7 @@ function DeliveryChallanManager({
 
     setFormData(prev => ({
       ...prev,
-      linkedDocType: 'Tax Invoice',
+      linkedDocType: 'Invoice',
       linkedDocId: doc.id,
       linkedDocNumber: docNumber,
       clientId: doc.clientId || doc.customerId || prev.clientId,
@@ -942,8 +942,8 @@ function DeliveryChallanManager({
                   <Receipt className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-slate-900">1-Click Auto-Fill from Final Invoice</div>
-                  <div className="text-[11px] text-slate-600">Select an existing final invoice to populate customer info, transport logistics, and line items.</div>
+                  <div className="text-xs font-bold text-slate-900">1-Click Auto-Fill from Invoice</div>
+                  <div className="text-[11px] text-slate-600">Select an existing invoice to populate customer info, transport logistics, and line items.</div>
                 </div>
               </div>
 
@@ -953,9 +953,9 @@ function DeliveryChallanManager({
                   onChange={(e) => handleImportInvoice(e.target.value)}
                   className="bg-white border border-blue-300 rounded-xl text-xs font-semibold text-slate-800 px-3 py-2 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 >
-                  <option value="">-- Select Final Invoice to Import --</option>
+                  <option value="">-- Select Invoice to Import --</option>
                   {taxInvoices.length === 0 ? (
-                    <option value="" disabled>No Final Invoices Found</option>
+                    <option value="" disabled>No Invoices Found</option>
                   ) : (
                     taxInvoices.map(d => (
                       <option key={d.id} value={d.id}>
@@ -1069,12 +1069,12 @@ function DeliveryChallanManager({
                 />
               </div>
 
-              {/* Ref Final Invoice and PO columns are strictly hidden for Demo Delivery Challan */}
+              {/* Ref Invoice and PO columns are strictly hidden for Demo Delivery Challan */}
               {!isCurrentDemo && (
                 <>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                      Ref Final Invoice No.
+                      Ref Invoice No.
                     </label>
                     <input
                       type="text"
@@ -1760,7 +1760,7 @@ function DeliveryChallanManager({
                         )}
                         {selectedChallan.linkedDocNumber && (
                           <div className="grid grid-cols-[130px_1fr]">
-                            <span className="font-bold text-slate-900">Ref Final Invoice:</span>
+                            <span className="font-bold text-slate-900">Ref Invoice:</span>
                             <span className="font-mono font-bold text-slate-950">{selectedChallan.linkedDocNumber}</span>
                           </div>
                         )}

@@ -93,6 +93,7 @@ function ShareModal({
     !isDeliveryChallan && (
       quotation.documentType === 'Tax Invoice' || 
       quotation.documentType === 'Final Invoice' || 
+      quotation.documentType === 'Invoice' || 
       quotation.isTaxInvoice
     )
   );
@@ -110,7 +111,7 @@ function ShareModal({
     : isDeliveryChallan 
     ? 'Delivery Challan' 
     : isTaxInvoice 
-    ? 'Final Invoice' 
+    ? 'Invoice' 
     : isProforma 
     ? 'Proforma Invoice' 
     : 'Quotation';
@@ -122,7 +123,7 @@ function ShareModal({
     : isDeliveryChallan 
     ? 'KITS_Delivery_Challan_' 
     : isTaxInvoice 
-    ? 'KITS_Final_Invoice_' 
+    ? 'KITS_Invoice_' 
     : isProforma 
     ? 'KITS_Proforma_' 
     : 'KITS_Quotation_';
@@ -154,10 +155,10 @@ function ShareModal({
   let messageText = '';
 
   if (isTaxInvoice) {
-    messageText = `*FINAL INVOICE*
+    messageText = `*INVOICE*
 *${companyName}*
 ----------------------------------------
-*Final Invoice No:* ${docNumber}
+*Invoice No:* ${docNumber}
 *Date:* ${formatDate(quotation.date)}
 *Billed To:* ${quotation.clientName || 'Valued Customer'}
 ${quotation.clientGstin ? `*GSTIN:* ${quotation.clientGstin}\n` : ''}*Category:* ${quotation.category || 'Automation Work'}
@@ -166,7 +167,7 @@ ${items.map((item, i) => `${i + 1}. ${item.title || item.name} | Qty: ${item.qty
 ----------------------------------------
 *Total Quantity:* ${totalQty}
 *Taxable Value:* ₹${formatNumber(taxableAmount, 0)}
-*TOTAL FINAL INVOICE VALUE (INCL. GST):* ₹${formatNumber(grandTotal, 0)}
+*TOTAL INVOICE VALUE${quotation.applyTax !== false && gstAmount > 0 ? ' (INCL. GST)' : ''}:* ₹${formatNumber(grandTotal, 0)}
 ----------------------------------------
 *Official Banking Coordinates (RTGS / NEFT):*
 Bank: ${companySettings?.bankName || 'State Bank of India'}
@@ -174,7 +175,7 @@ A/C: ${companySettings?.accountNumber || '41539255857'} (Current A/C)
 IFSC: ${companySettings?.ifscCode || 'SBIN0000306'}
 Branch: ${companySettings?.branchName || 'Main Branch, Akola'}
 ----------------------------------------
-${shareUrl ? `📄 *View Final Invoice Online / Download PDF:*\n${shareUrl}\n\n` : ''}Thank you for your valued business.
+${shareUrl ? `📄 *View Invoice Online / Download PDF:*\n${shareUrl}\n\n` : ''}Thank you for your valued business.
 *${companyName}*
 Contact: ${contactPhone} | ${companyEmail}`;
   } else if (isDeliveryChallan) {

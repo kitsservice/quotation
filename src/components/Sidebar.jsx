@@ -34,7 +34,7 @@ function Sidebar({
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'quotes', label: 'Quotations', icon: FileText, badge: quotationsCount },
         { id: 'proforma', label: 'Proforma Invoices', icon: FileCheck2, badge: proformaCount },
-        { id: 'invoices', label: 'Final Invoices', icon: Receipt, badge: invoicesCount },
+        { id: 'invoices', label: 'Invoices', icon: Receipt, badge: invoicesCount },
         { id: 'challans', label: 'Delivery Challans', icon: Truck, badge: challansCount },
         { id: 'demo-challans', label: 'Demo Delivery Challan', icon: PackageCheck, badge: demoChallansCount },
       ]

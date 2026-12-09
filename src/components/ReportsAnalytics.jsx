@@ -336,7 +336,7 @@ function ReportsAnalytics({
     let offset = 0;
 
     const slices = [
-      { label: 'Final Invoices', count: invoiced, pct: invoicedPct, color: '#10b981', dotClass: 'bg-emerald-500' },
+      { label: 'Invoices', count: invoiced, pct: invoicedPct, color: '#10b981', dotClass: 'bg-emerald-500' },
       { label: 'Approved Proposals', count: approved, pct: approvedPct, color: '#3b82f6', dotClass: 'bg-blue-500' },
       { label: 'Under Review', count: underReview, pct: reviewPct, color: '#f59e0b', dotClass: 'bg-amber-500' },
       { label: 'Drafts', count: drafts, pct: draftPct, color: '#94a3b8', dotClass: 'bg-slate-400' }
@@ -369,7 +369,7 @@ function ReportsAnalytics({
       [''],
       ['FINANCIAL SUMMARY'],
       ['Metric', 'Value'],
-      ['Final Invoiced Revenue', `${metrics.invoicedRevenue}`],
+      ['Invoiced Revenue', `${metrics.invoicedRevenue}`],
       ['Proforma Total Value', `${metrics.proformaValue}`],
       ['Advance Payments Collected', `${metrics.advanceCollected}`],
       ['GST Tax Collected', `${metrics.taxCollected}`],
@@ -978,7 +978,7 @@ function ReportsAnalytics({
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                                 : 'bg-purple-50 text-purple-700 border border-purple-200'
                             }`}>
-                              {isTax ? 'Final Invoice' : 'Proforma'}
+                              {isTax ? 'Invoice' : 'Proforma'}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-slate-500">{formatDate(inv.date || inv.invoiceDate || inv.createdAt)}</td>

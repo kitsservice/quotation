@@ -43,7 +43,7 @@ function classifyDocument(doc) {
   if (doc.isTaxInvoice || doc.documentType === 'Tax Invoice' || doc.documentType === 'Final Invoice' || doc.documentType === 'Invoice' || (typeof doc.invoiceNo === 'string' && (doc.invoiceNo.includes('/INV/') || doc.invoiceNo.startsWith('INV-')))) {
     return { 
       type: 'invoice', 
-      label: 'Final Invoice', 
+      label: 'Invoice', 
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       icon: Receipt,
       iconColor: 'text-emerald-600'
@@ -361,7 +361,7 @@ function ClientsManager({
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight">Customers Management</h1>
             <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              Directory of clients auto-synced with Commercial Quotations, Proforma, Final Invoices, and Delivery Challans.
+              Directory of clients auto-synced with Commercial Quotations, Proforma, Invoices, and Delivery Challans.
             </p>
           </div>
         </div>
@@ -441,7 +441,7 @@ function ClientsManager({
             className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-hidden"
           >
             <option value="All Customers">All Customer Activity</option>
-            <option value="With Invoices">With Final Invoices</option>
+            <option value="With Invoices">With Invoices</option>
             <option value="With Proformas">With Proformas</option>
             <option value="With Quotations">With Quotations</option>
             <option value="With Challans">With Delivery Challans</option>

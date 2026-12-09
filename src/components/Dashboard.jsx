@@ -80,7 +80,7 @@ function Dashboard({
     let hasOtherDoc = false;
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
-      if (q && (q.isDeliveryChallan || q.documentType === 'Delivery Challan' || q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice' || q.isProforma || q.documentType === 'Proforma Invoice')) {
+      if (q && (q.isDeliveryChallan || q.documentType === 'Delivery Challan' || q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice' || q.documentType === 'Invoice' || q.isProforma || q.documentType === 'Proforma Invoice')) {
         hasOtherDoc = true;
         break;
       }
@@ -89,7 +89,7 @@ function Dashboard({
     return list.filter(q => {
       if (!q) return false;
       const isDC = q.isDeliveryChallan || q.documentType === 'Delivery Challan';
-      const isTI = q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice';
+      const isTI = q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice' || q.documentType === 'Invoice';
       const isPI = q.isProforma || q.documentType === 'Proforma Invoice';
       return !isDC && !isTI && !isPI;
     });
@@ -381,7 +381,7 @@ function Dashboard({
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                      Final Invoice
+                      Invoice
                     </div>
                     <div className="text-[10px] text-slate-400 truncate">
                       Sales billing & dispatch invoice

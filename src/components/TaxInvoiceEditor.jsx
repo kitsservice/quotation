@@ -42,7 +42,7 @@ function TaxInvoiceEditor({
     const list = quotations || [];
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
-      if (q.isTaxInvoice || q.documentType === 'Tax Invoice') {
+      if (q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice' || q.documentType === 'Invoice') {
         ti.push(q);
       } else if (q.isProforma || q.documentType === 'Proforma Invoice' || (q.quotationNumber && q.quotationNumber.startsWith('PI-'))) {
         po.push(q);
@@ -58,7 +58,8 @@ function TaxInvoiceEditor({
       const isExistingTaxInvoice = Boolean(
         initialSource.isTaxInvoice || 
         initialSource.documentType === 'Tax Invoice' || 
-        initialSource.documentType === 'Final Invoice'
+        initialSource.documentType === 'Final Invoice' ||
+        initialSource.documentType === 'Invoice'
       );
       const isProformaSource = Boolean(
         !isExistingTaxInvoice && (initialSource.isProforma || initialSource.documentType === 'Proforma Invoice')
@@ -424,7 +425,7 @@ function TaxInvoiceEditor({
       return;
     }
     if (formData.items.length === 0) {
-      alert('Please add at least one line item to the Final Invoice.');
+      alert('Please add at least one line item to the Invoice.');
       return;
     }
 
@@ -473,7 +474,7 @@ function TaxInvoiceEditor({
       // Financials
       applyTax: calculations.applyTax,
       hasTax: calculations.applyTax,
-      documentType: 'Final Invoice',
+      documentType: 'Invoice',
       subtotal: calculations.subtotal,
       cgst: calculations.cgstTotal,
       sgst: calculations.sgstTotal,
@@ -487,7 +488,7 @@ function TaxInvoiceEditor({
       // Terms
       terms: formData.terms,
       warrantyTerms: formData.warrantyTerms,
-      status: 'Final Invoice Issued',
+      status: 'Invoice Issued',
       items: formData.items.map(it => ({
         id: it.id,
         title: it.name,
@@ -527,14 +528,14 @@ function TaxInvoiceEditor({
           <div>
             <div className="flex items-center space-x-2">
               <span className="font-extrabold text-slate-900 text-base sm:text-lg">
-                Final Invoice Process
+                Invoice Process
               </span>
               <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-bold font-mono">
-                Final Invoice
+                Invoice
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Issue official Final Invoice with E-Way Bill, transport logistics, and advance payment deduction.
+              Issue official Invoice with E-Way Bill, transport logistics, and advance payment deduction.
             </p>
           </div>
         </div>
@@ -545,12 +546,12 @@ function TaxInvoiceEditor({
         {/* Left 2 Columns: Main Form Inputs */}
         <div className="lg:col-span-2 space-y-6">
 
-          {/* Section 1: Final Invoice & Order Coordinates */}
+          {/* Section 1: Invoice & Order Coordinates */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
             <div className="flex items-center space-x-2 border-b border-slate-100 pb-3">
               <Receipt className="w-4 h-4 text-blue-600" />
               <h3 className="font-bold text-slate-900 text-xs sm:text-sm uppercase tracking-wide">
-                1. Final Invoice & Order Identifiers
+                1. Invoice & Order Identifiers
               </h3>
             </div>
 
@@ -576,7 +577,7 @@ function TaxInvoiceEditor({
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                  Final Invoice Number *
+                  Invoice Number *
                 </label>
                 <input
                   type="text"
@@ -635,7 +636,7 @@ function TaxInvoiceEditor({
                     onChange={(e) => handleSelectProforma(e.target.value)}
                     className="w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none appearance-none cursor-pointer"
                   >
-                    <option value="">-- None (Standalone Final Invoice) --</option>
+                    <option value="">-- None (Standalone Invoice) --</option>
                     {proformaOptions.map(p => (
                       <option key={p.id} value={p.id}>
                         {p.quotationNumber || p.invoiceNo} • {p.clientName || 'Customer'}
@@ -820,7 +821,7 @@ function TaxInvoiceEditor({
             {formData.items.length === 0 ? (
               <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-xl">
                 <p className="text-xs text-slate-500 font-semibold mb-2">
-                  {isSoftware ? 'No software service items added yet.' : 'No items added to this Final Invoice yet.'}
+                  {isSoftware ? 'No software service items added yet.' : 'No items added to this Invoice yet.'}
                 </p>
                 <button
                   type="button"
@@ -1009,7 +1010,7 @@ function TaxInvoiceEditor({
               <div className="mt-2.5 px-3.5 py-2 bg-blue-600 rounded-xl text-white flex items-center justify-between shadow-xs">
                 <div>
                   <span className="font-bold text-xs uppercase tracking-wide block">
-                    {calculations.applyTax ? 'Total Final Invoice Value' : 'Total Invoice Value'}
+                    {calculations.applyTax ? 'Total Invoice Value (Incl. GST)' : 'Total Invoice Value'}
                   </span>
                   <span className="text-[9px] text-blue-100 italic line-clamp-1">
                     {numberToIndianWords(calculations.grossTotal)}
@@ -1102,7 +1103,7 @@ function TaxInvoiceEditor({
               className="w-full flex items-center justify-center space-x-1.5 py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-all shadow-xs active:scale-98 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Save & View Final Invoice</span>
+              <span>Save & View Invoice</span>
             </button>
 
             <button
@@ -1110,7 +1111,7 @@ function TaxInvoiceEditor({
               onClick={() => handleSave(false)}
               className="w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
-              Save Draft Final Invoice
+              Save Draft Invoice
             </button>
 
             <button
