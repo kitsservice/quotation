@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   X, 
   Share2, 
@@ -16,8 +16,16 @@ import {
 import { formatNumber, formatDate } from '../utils/formatters';
 import { buildShareUrl } from '../utils/shareLink';
 import { exportToPdf, generatePdfFile } from '../services/pdfGenerator';
-import QuotationPreview from './QuotationPreview';
-import PrintableChallanSheet from './PrintableChallanSheet';
+import {
+  cleanSoftwarePhone,
+  isDemoChallanDoc,
+  isDeliveryChallanDoc,
+  isTaxInvoiceDoc,
+  isProformaDoc
+} from '../utils/documentUtils';
+
+const QuotationPreview = lazy(() => import('./QuotationPreview'));
+const PrintableChallanSheet = lazy(() => import('./PrintableChallanSheet'));
 
 function ShareModal({
   isOpen,
@@ -76,34 +84,10 @@ function ShareModal({
   if (!isOpen || !quotation) return null;
 
   // Accurate document type detection
-  const isDemoChallan = Boolean(
-    quotation.documentType === 'Demo Challan' || 
-    quotation.isDemoChallan || 
-    quotation.type === 'demo-challan'
-  );
-
-  const isDeliveryChallan = Boolean(
-    isDemoChallan ||
-    quotation.documentType === 'Delivery Challan' || 
-    quotation.isDeliveryChallan || 
-    quotation.type === 'challan'
-  );
-
-  const isTaxInvoice = Boolean(
-    !isDeliveryChallan && (
-      quotation.documentType === 'Tax Invoice' || 
-      quotation.documentType === 'Final Invoice' || 
-      quotation.documentType === 'Invoice' || 
-      quotation.isTaxInvoice
-    )
-  );
-
-  const isProforma = Boolean(
-    !isDeliveryChallan && !isTaxInvoice && (
-      quotation.documentType === 'Proforma Invoice' || 
-      quotation.isProforma
-    )
-  );
+  const isDemoChallan = isDemoChallanDoc(quotation);
+  const isDeliveryChallan = isDeliveryChallanDoc(quotation);
+  const isTaxInvoice = isTaxInvoiceDoc(quotation);
+  const isProforma = isProformaDoc(quotation);
 
   // Document labels and titles
   const docTypeName = isDemoChallan 
@@ -145,7 +129,7 @@ function ShareModal({
   const isSoftware = quotation.category === 'Software' || quotation.categoryName?.includes('SOFTWARE');
   const rawContactPhone = companySettings?.phone || '9823042432 / 7385582242';
   const contactPhone = isSoftware
-    ? (rawContactPhone.replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ').replace(/\s+/g, ' ').replace(/^[/\s,-]+|[/\s,-]+$/g, '').trim() || '9823042432 / 7385582242')
+    ? cleanSoftwarePhone(rawContactPhone, '9823042432 / 7385582242')
     : rawContactPhone;
 
   const companyName = companySettings?.name || 'KITS ROBOTICS & AUTOMATION PVT.LTD.';
@@ -155,6 +139,8 @@ function ShareModal({
   let messageText = '';
 
   if (isTaxInvoice) {
+    const payStatus = quotation.paymentStatus || (Number(quotation.balanceDue ?? 1) === 0 && Number(quotation.advancePaid || 0) > 0 ? 'Paid' : (Number(quotation.advancePaid || 0) > 0 ? 'Remaining' : 'Unpaid'));
+    const payLabel = payStatus === 'Paid' ? `Paid (${quotation.paymentMethod || 'Cheque'})` : payStatus;
     messageText = `*INVOICE*
 *${companyName}*
 ----------------------------------------
@@ -162,6 +148,7 @@ function ShareModal({
 *Date:* ${formatDate(quotation.date)}
 *Billed To:* ${quotation.clientName || 'Valued Customer'}
 ${quotation.clientGstin ? `*GSTIN:* ${quotation.clientGstin}\n` : ''}*Category:* ${quotation.category || 'Automation Work'}
+*Payment Status:* ${payLabel}
 ----------------------------------------
 ${items.map((item, i) => `${i + 1}. ${item.title || item.name} | Qty: ${item.qty} | Rate: ₹${formatNumber(item.unitPrice || item.rate, 0)} | Total: ₹${formatNumber(item.taxableAmount || (item.qty * (item.unitPrice || item.rate)), 0)}`).join('\n')}
 ----------------------------------------
@@ -363,20 +350,22 @@ Contact: ${contactPhone} | ${companyEmail}`;
         style={{ width: '210mm', opacity: 1 }}
       >
         <div id="share-modal-printable">
-          {isDeliveryChallan ? (
-            <PrintableChallanSheet
-              challan={quotation}
-              companySettings={companySettings}
-              isDemo={isDemoChallan}
-            />
-          ) : (
-            <QuotationPreview
-              quotation={quotation}
-              companySettings={companySettings}
-              isPrintOnly={true}
-              containerId="share-modal-quotation-inner"
-            />
-          )}
+          <Suspense fallback={null}>
+            {isDeliveryChallan ? (
+              <PrintableChallanSheet
+                challan={quotation}
+                companySettings={companySettings}
+                isDemo={isDemoChallan}
+              />
+            ) : (
+              <QuotationPreview
+                quotation={quotation}
+                companySettings={companySettings}
+                isPrintOnly={true}
+                containerId="share-modal-quotation-inner"
+              />
+            )}
+          </Suspense>
         </div>
       </div>
 

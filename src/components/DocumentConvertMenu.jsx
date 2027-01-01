@@ -7,6 +7,12 @@ import {
   PackageCheck, 
   ChevronDown 
 } from 'lucide-react';
+import {
+  isDemoChallanDoc as checkDemoChallanDoc,
+  isDeliveryChallanDoc as checkDeliveryChallanDoc,
+  isTaxInvoiceDoc as checkTaxInvoiceDoc,
+  isProformaDoc as checkProformaDoc
+} from '../utils/documentUtils';
 
 /**
  * Universal Document Conversion Dropdown Menu.
@@ -111,33 +117,10 @@ function DocumentConvertMenu({
 
   if (!doc || !onConvert) return null;
 
-  const isDemoChallanDoc = Boolean(
-    doc.isDemoChallan || 
-    doc.documentType === 'Demo Challan' || 
-    doc.type === 'demo-challan' ||
-    doc.purpose === 'Demonstration / Exhibition' || 
-    (typeof doc.challanNo === 'string' && (doc.challanNo.includes('DEMO') || doc.challanNo.includes('DCD')))
-  );
-  const isChallanDoc = Boolean(
-    isDemoChallanDoc || 
-    doc.isDeliveryChallan || 
-    doc.documentType === 'Delivery Challan' || 
-    doc.type === 'challan'
-  );
-  const isTaxDoc = Boolean(
-    !isChallanDoc && (
-      doc.isTaxInvoice || 
-      doc.documentType === 'Tax Invoice' || 
-      doc.documentType === 'Final Invoice' ||
-      doc.documentType === 'Invoice'
-    )
-  );
-  const isProformaDoc = Boolean(
-    !isChallanDoc && !isTaxDoc && (
-      doc.isProforma || 
-      doc.documentType === 'Proforma Invoice'
-    )
-  );
+  const isDemoChallanDoc = checkDemoChallanDoc(doc);
+  const isChallanDoc = checkDeliveryChallanDoc(doc);
+  const isTaxDoc = checkTaxInvoiceDoc(doc);
+  const isProformaDoc = checkProformaDoc(doc);
   const isStandardChallanDoc = isChallanDoc && !isDemoChallanDoc;
   const isQuotationDoc = !isTaxDoc && !isProformaDoc && !isChallanDoc;
 

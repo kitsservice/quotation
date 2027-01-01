@@ -2,7 +2,7 @@ import React from 'react';
 import { formatCurrency, formatDate, formatNumber } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
 import { KitsDocumentHeader, KitsDocumentFooter } from './KitsHeaderFooter';
-import { DEFAULT_DEMO_TERMS } from './DeliveryChallanManager';
+import { DEFAULT_DEMO_TERMS } from '../utils/documentUtils';
 
 /**
  * Reusable Printable Delivery Challan Sheet (A4 Standard)

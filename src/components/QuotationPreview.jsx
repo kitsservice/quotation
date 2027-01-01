@@ -15,6 +15,13 @@ import { HARDWARE_DEFAULT_EXCLUSIONS, SOFTWARE_DEFAULT_EXCLUSIONS, BIOMEDICAL_DE
 import DocumentConvertMenu from './DocumentConvertMenu';
 import PrintableChallanSheet from './PrintableChallanSheet';
 import { notify } from '../utils/uiFeedback';
+import {
+  cleanSoftwarePhone,
+  isDemoChallanDoc as checkDemoChallanDoc,
+  isDeliveryChallanDoc as checkDeliveryChallanDoc,
+  isTaxInvoiceDoc as checkTaxInvoiceDoc,
+  isProformaDoc as checkProformaDoc
+} from '../utils/documentUtils';
 
 const parsedTermsCache = new Map();
 
@@ -182,10 +189,10 @@ function QuotationPreview({
   const printAreaRef = useRef(null);
 
   const safeQuotation = quotation || {};
-  const isDemoChallanDoc = safeQuotation.documentType === 'Demo Challan' || safeQuotation.isDemoChallan || safeQuotation.type === 'demo-challan';
-  const isDeliveryChallanDoc = isDemoChallanDoc || safeQuotation.documentType === 'Delivery Challan' || safeQuotation.isDeliveryChallan || safeQuotation.type === 'challan';
-  const isTaxInvoiceDoc = !isDeliveryChallanDoc && (safeQuotation.documentType === 'Tax Invoice' || safeQuotation.documentType === 'Final Invoice' || safeQuotation.documentType === 'Invoice' || safeQuotation.isTaxInvoice);
-  const isProformaDoc = !isDeliveryChallanDoc && !isTaxInvoiceDoc && (safeQuotation.documentType === 'Proforma Invoice' || safeQuotation.isProforma);
+  const isDemoChallanDoc = checkDemoChallanDoc(safeQuotation);
+  const isDeliveryChallanDoc = checkDeliveryChallanDoc(safeQuotation);
+  const isTaxInvoiceDoc = checkTaxInvoiceDoc(safeQuotation);
+  const isProformaDoc = checkProformaDoc(safeQuotation);
 
   const handleDownloadPdf = async () => {
     setIsExporting(true);
@@ -218,15 +225,7 @@ function QuotationPreview({
 
   const displayPhone = useMemo(() => {
     const raw = companySettings?.phone || '9823042432 / 9453536807';
-    if (isSoftware) {
-      const cleaned = raw
-        .replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ')
-        .replace(/\s+/g, ' ')
-        .replace(/^[/\s,-]+|[/\s,-]+$/g, '')
-        .trim();
-      return cleaned || '9823042432';
-    }
-    return raw;
+    return isSoftware ? cleanSoftwarePhone(raw, '9823042432') : raw;
   }, [companySettings?.phone, isSoftware]);
 
   // Normalized item list supporting both Quotation fields (title, unitPrice) and Proforma fields (name, rate)
@@ -333,6 +332,13 @@ function QuotationPreview({
   const balanceAmount = safeQuotation.balanceDue !== undefined 
     ? (rawAdvPercent === 50 ? Math.max(0, grandTotal - advanceAmount) : parseFloat(safeQuotation.balanceDue) || 0)
     : Math.max(0, grandTotal - advanceAmount);
+
+  const invoicePaymentStatus = safeQuotation.paymentStatus || (
+    advanceAmount > 0 && grandTotal > 0 && balanceAmount === 0
+      ? 'Paid'
+      : (advanceAmount > 0 ? 'Remaining' : 'Unpaid')
+  );
+  const invoicePaymentMethod = safeQuotation.paymentMethod || 'Cheque';
 
   const isBioMedical = safeQuotation.category === 'BioMedical Solutions' ||
     safeQuotation.categoryName?.includes('BIOMEDICAL');
@@ -759,8 +765,21 @@ function QuotationPreview({
 
                 {/* Payment Reconciliation Box */}
                 <div className="border-2 border-slate-900 bg-slate-50/70 p-4 rounded-2xl shadow-xs space-y-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-300 pb-2 flex justify-between items-center">
-                    <span>Commercial Account Settlement</span>
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-300 pb-2 flex flex-wrap justify-between items-center gap-2">
+                    <div className="flex items-center space-x-2">
+                      <span>Commercial Account Settlement</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                        invoicePaymentStatus === 'Paid'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          : invoicePaymentStatus === 'Remaining'
+                            ? 'bg-amber-50 text-amber-800 border-amber-300'
+                            : 'bg-rose-50 text-rose-800 border-rose-300'
+                      }`}>
+                        {invoicePaymentStatus === 'Paid'
+                          ? `PAID (${invoicePaymentMethod.toUpperCase()})`
+                          : invoicePaymentStatus.toUpperCase()}
+                      </span>
+                    </div>
                     <span className="font-mono font-bold text-blue-700">Invoice No: {safeQuotation.quotationNumber}</span>
                   </div>
 
@@ -770,11 +789,39 @@ function QuotationPreview({
                       <span className="font-mono font-bold text-slate-950">₹{formatNumber(grandTotal, 0)}</span>
                     </div>
 
-                    {advanceAmount > 0 ? (
+                    {invoicePaymentStatus === 'Paid' ? (
                       <>
                         <div className="flex justify-between items-center text-emerald-800 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
                           <div>
-                            <span className="font-bold">Less: Advance Paid via Proforma Invoice:</span>
+                            <span className="font-bold">Payment Received in Full ({invoicePaymentMethod}):</span>
+                            {safeQuotation.advanceUtr && (
+                              <div className="text-[10px] text-emerald-700 font-mono mt-0.5">
+                                Payment Ref / UTR: <span className="font-bold">{safeQuotation.advanceUtr}</span> {safeQuotation.advanceDate ? `• Date: ${formatDate(safeQuotation.advanceDate)}` : ''}
+                              </div>
+                            )}
+                          </div>
+                          <span className="font-mono font-bold text-emerald-900 text-sm">- ₹{formatNumber(grandTotal, 0)}</span>
+                        </div>
+
+                        <div className="flex justify-between items-center bg-emerald-900 text-white p-3.5 rounded-xl mt-2">
+                          <div>
+                            <span className="text-[11px] font-bold uppercase tracking-wider block text-emerald-200">
+                              PAYMENT STATUS: PAID VIA {invoicePaymentMethod.toUpperCase()}
+                            </span>
+                            <span className="text-xs italic text-emerald-100">
+                              No balance due — account settled in full.
+                            </span>
+                          </div>
+                          <span className="font-mono font-black text-xl sm:text-2xl text-emerald-300">
+                            ₹0
+                          </span>
+                        </div>
+                      </>
+                    ) : advanceAmount > 0 ? (
+                      <>
+                        <div className="flex justify-between items-center text-emerald-800 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
+                          <div>
+                            <span className="font-bold">Less: Advance / Partial Paid:</span>
                             {safeQuotation.linkedProformaNumber && (
                               <span className="text-[11px] font-mono ml-1.5 font-bold text-purple-700">(Ref: {safeQuotation.linkedProformaNumber})</span>
                             )}
@@ -805,7 +852,7 @@ function QuotationPreview({
                       <div className="flex justify-between items-center text-slate-950 bg-slate-900 text-white p-3.5 rounded-xl mt-2">
                         <div>
                           <span className="text-[11px] font-bold uppercase tracking-wider block text-slate-300">
-                            TOTAL AMOUNT PAYABLE:
+                            TOTAL AMOUNT PAYABLE ({invoicePaymentStatus.toUpperCase()}):
                           </span>
                           <span className="text-xs italic text-amber-300">
                             {safeQuotation.amountInWords || numberToIndianWords(grandTotal)}

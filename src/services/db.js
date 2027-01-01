@@ -5,6 +5,7 @@ import {
   sampleProducts, 
   sampleQuotations 
 } from './initialData';
+import { normalizeCompanyName } from '../utils/documentUtils';
 
 export const LOCAL_STORAGE_KEYS = {
   QUOTATIONS: 'kits_quotations_data',
@@ -21,6 +22,13 @@ let cachedQuotations = null;
 let cachedClients = null;
 let cachedProducts = null;
 let cachedCompanySettings = null;
+let cachedDeletedIds = null;
+let cachedSyncedIds = null;
+
+// Deduplicates concurrent deleted_records queries across parallel fetches
+let deletedSyncPromise = null;
+let lastDeletedSyncAt = 0;
+const DELETED_SYNC_COOLDOWN_MS = 15000;
 
 // Dynamic Firestore module loader for zero initial bundle bloat
 let firestoreOpsPromise = null;
@@ -50,25 +58,38 @@ function withTimeout(promise, ms = 10000) {
 // ==================== DELETION TOMBSTONES & SYNC STATE TRACKING ====================
 
 export function getDeletedIds() {
+  if (cachedDeletedIds !== null) {
+    return cachedDeletedIds;
+  }
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCAL_STORAGE_KEYS.DELETED_IDS) : null;
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return new Set(arr);
+      if (Array.isArray(arr)) {
+        cachedDeletedIds = new Set(arr);
+        return cachedDeletedIds;
+      }
     }
   } catch (e) {
     console.warn('Error reading deleted IDs:', e);
   }
-  return new Set();
+  cachedDeletedIds = new Set();
+  return cachedDeletedIds;
 }
 
 export function markAsDeleted(id) {
   if (!id) return;
   try {
     const deletedSet = getDeletedIds();
+    if (deletedSet.has(id)) return;
     deletedSet.add(id);
-    const arr = Array.from(deletedSet).slice(-2000);
-    localStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_IDS, JSON.stringify(arr));
+    if (deletedSet.size > 2000) {
+      const trimmed = Array.from(deletedSet).slice(-2000);
+      cachedDeletedIds = new Set(trimmed);
+      localStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_IDS, JSON.stringify(trimmed));
+    } else {
+      localStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_IDS, JSON.stringify(Array.from(deletedSet)));
+    }
   } catch (e) {
     console.warn('Error saving deleted ID:', e);
   }
@@ -93,56 +114,90 @@ export function isDeleted(id) {
 }
 
 export function getSyncedIds() {
+  if (cachedSyncedIds !== null) {
+    return cachedSyncedIds;
+  }
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCAL_STORAGE_KEYS.SYNCED_IDS) : null;
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return new Set(arr);
+      if (Array.isArray(arr)) {
+        cachedSyncedIds = new Set(arr);
+        return cachedSyncedIds;
+      }
     }
   } catch (e) {
     console.warn('Error reading synced IDs:', e);
   }
-  return new Set();
+  cachedSyncedIds = new Set();
+  return cachedSyncedIds;
 }
 
 export function markAsSynced(idOrIds) {
   try {
     const syncedSet = getSyncedIds();
+    let changed = false;
     if (Array.isArray(idOrIds)) {
-      idOrIds.forEach(id => { if (id) syncedSet.add(id); });
-    } else if (idOrIds) {
+      for (let i = 0; i < idOrIds.length; i++) {
+        const id = idOrIds[i];
+        if (id && !syncedSet.has(id)) {
+          syncedSet.add(id);
+          changed = true;
+        }
+      }
+    } else if (idOrIds && !syncedSet.has(idOrIds)) {
       syncedSet.add(idOrIds);
+      changed = true;
     }
-    const arr = Array.from(syncedSet).slice(-5000);
-    localStorage.setItem(LOCAL_STORAGE_KEYS.SYNCED_IDS, JSON.stringify(arr));
+    if (!changed) return;
+    if (syncedSet.size > 5000) {
+      const trimmed = Array.from(syncedSet).slice(-5000);
+      cachedSyncedIds = new Set(trimmed);
+      localStorage.setItem(LOCAL_STORAGE_KEYS.SYNCED_IDS, JSON.stringify(trimmed));
+    } else {
+      localStorage.setItem(LOCAL_STORAGE_KEYS.SYNCED_IDS, JSON.stringify(Array.from(syncedSet)));
+    }
   } catch (e) {
     console.warn('Error saving synced IDs:', e);
   }
 }
 
-// Background helper to fetch cloud tombstones from Firestore so deletions sync across all devices
-async function syncDeletedRecordsFromCloud(db, getOps) {
-  try {
-    const { collection, getDocs } = await getOps();
-    const snap = await withTimeout(getDocs(collection(db, 'deleted_records')), 6000);
-    const cloudDeleted = [];
-    snap.forEach(d => cloudDeleted.push(d.id));
-    if (cloudDeleted.length > 0) {
+// Deduplicated background helper to fetch cloud tombstones from Firestore
+function syncDeletedRecordsFromCloud(db, getOps) {
+  const now = Date.now();
+  if (deletedSyncPromise) return deletedSyncPromise;
+  if (now - lastDeletedSyncAt < DELETED_SYNC_COOLDOWN_MS) {
+    return Promise.resolve();
+  }
+
+  deletedSyncPromise = (async () => {
+    try {
+      const { collection, getDocs } = await getOps();
+      const snap = await withTimeout(getDocs(collection(db, 'deleted_records')), 6000);
       const localDeleted = getDeletedIds();
       let changed = false;
-      cloudDeleted.forEach(id => {
-        if (!localDeleted.has(id)) {
-          localDeleted.add(id);
+      snap.forEach(d => {
+        if (!localDeleted.has(d.id)) {
+          localDeleted.add(d.id);
           changed = true;
         }
       });
       if (changed) {
-        localStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_IDS, JSON.stringify(Array.from(localDeleted).slice(-2000)));
+        const arr = Array.from(localDeleted).slice(-2000);
+        if (localDeleted.size > 2000) {
+          cachedDeletedIds = new Set(arr);
+        }
+        localStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_IDS, JSON.stringify(arr));
       }
+      lastDeletedSyncAt = Date.now();
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      deletedSyncPromise = null;
     }
-  } catch {
-    // Non-blocking fallback
-  }
+  })();
+
+  return deletedSyncPromise;
 }
 
 // Seed LocalStorage with official KITS Akola settings and clean blank slate
@@ -190,7 +245,9 @@ initializeLocalStorage();
 export function getLocalQuotations() {
   const deletedIds = getDeletedIds();
   if (cachedQuotations !== null) {
-    return cachedQuotations.filter(q => q && q.id && !deletedIds.has(q.id));
+    return deletedIds.size === 0
+      ? cachedQuotations
+      : cachedQuotations.filter(q => q && q.id && !deletedIds.has(q.id));
   }
 
   try {
@@ -213,7 +270,9 @@ export function getLocalQuotations() {
 export function getLocalClients() {
   const deletedIds = getDeletedIds();
   if (cachedClients !== null) {
-    return cachedClients.filter(c => c && c.id && !deletedIds.has(c.id));
+    return deletedIds.size === 0
+      ? cachedClients
+      : cachedClients.filter(c => c && c.id && !deletedIds.has(c.id));
   }
 
   try {
@@ -248,7 +307,9 @@ export function getLocalClients() {
 export function getLocalProducts() {
   const deletedIds = getDeletedIds();
   if (cachedProducts !== null) {
-    return cachedProducts.filter(p => p && p.id && !deletedIds.has(p.id));
+    return deletedIds.size === 0
+      ? cachedProducts
+      : cachedProducts.filter(p => p && p.id && !deletedIds.has(p.id));
   }
 
   try {
@@ -267,33 +328,16 @@ export function getLocalProducts() {
   return cachedProducts;
 }
 
-const OLD_COMPANY_NAMES = [
-  'KITS ROBOTICS AND AUTOMATION PVT.LTD.',
-  'KITS Robotics and Automation Pvt.Ltd.',
-  'KITS Robotics & Automation Pvt.Ltd',
-  'KITS Robotics & Automation Pvt. Ltd.',
-  'KITS Robotics and Automation Pvt.Ltd',
-  'KITS ROBOTICS & AUTOMATION PVT. LTD.',
-  'KITS ROBOTICS & AUTOMATION PVT.LTD',
-  'KITS Robotics & Automation',
-  'KITS Robotics & Automation Pvt Ltd'
-];
+const OLD_BANKS = ['HDFC Bank Ltd.', 'HDFC Bank', 'HDFC Bank Ltd'];
+const OLD_ACCOUNTS = ['50200012345678'];
+const OLD_IFSC = ['HDFC0000123'];
 
 export function normalizeCompanySettings(settings) {
   if (!settings || typeof settings !== 'object') {
     return { ...defaultCompanySettings };
   }
-  const currentName = (settings.name || '').trim();
-  if (!currentName || OLD_COMPANY_NAMES.includes(currentName)) {
-    settings.name = 'KITS ROBOTICS & AUTOMATION PVT.LTD.';
-  }
-  const currentBankName = (settings.bankAccountName || '').trim();
-  if (!currentBankName || OLD_COMPANY_NAMES.includes(currentBankName)) {
-    settings.bankAccountName = 'KITS ROBOTICS & AUTOMATION PVT.LTD.';
-  }
-  const OLD_BANKS = ['HDFC Bank Ltd.', 'HDFC Bank', 'HDFC Bank Ltd'];
-  const OLD_ACCOUNTS = ['50200012345678'];
-  const OLD_IFSC = ['HDFC0000123'];
+  settings.name = normalizeCompanyName(settings.name);
+  settings.bankAccountName = normalizeCompanyName(settings.bankAccountName);
 
   if (!settings.bankName || OLD_BANKS.includes(settings.bankName.trim())) {
     settings.bankName = 'CITY UNION BANK';
@@ -546,19 +590,86 @@ export function generateNextTaxInvoiceNumber(existingDocs = [], prefix = 'KITS/I
   return `${basePrefix}${nextSeq}`;
 }
 
-// Helper to sanitize payload for Firestore (strips undefined fields which cause Firestore errors)
-function sanitizeForFirestore(data) {
-  try {
-    return JSON.parse(JSON.stringify(data));
-  } catch {
-    return data;
+// Helper to sanitize payload for Firestore without JSON.stringify/parse allocation overhead
+function sanitizeForFirestore(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object') {
+    return typeof value === 'number' && !Number.isFinite(value) ? null : value;
   }
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) {
+    const arr = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      arr[i] = value[i] === undefined ? null : sanitizeForFirestore(value[i]);
+    }
+    return arr;
+  }
+  const out = {};
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = value[k];
+    if (v !== undefined && typeof v !== 'function') {
+      out[k] = sanitizeForFirestore(v);
+    }
+  }
+  return out;
 }
 
-// ==================== QUOTATIONS ====================
+// Shared reconciliation helper for fetch & real-time onSnapshot listeners
+function reconcileRecords({
+  localList,
+  cloudList,
+  getKey,
+  mergePair,
+  sortFn,
+  storageKey,
+  setCache
+}) {
+  const deletedIds = getDeletedIds();
+  const activeCloudList = cloudList.filter(item => item && item.id && !deletedIds.has(item.id));
+  markAsSynced(activeCloudList.map(item => item.id));
+  const syncedIds = getSyncedIds();
+  const cloudIds = new Set(activeCloudList.map(item => item.id));
 
-export async function fetchQuotations() {
-  const localList = getLocalQuotations();
+  const validLocalList = (localList || []).filter(item => {
+    if (!item || !item.id || deletedIds.has(item.id)) return false;
+    if (syncedIds.has(item.id) && !cloudIds.has(item.id)) return false;
+    return true;
+  });
+
+  const mergedMap = new Map();
+  for (let i = 0; i < validLocalList.length; i++) {
+    const item = validLocalList[i];
+    const key = getKey(item);
+    if (key) mergedMap.set(key, item);
+  }
+  for (let i = 0; i < activeCloudList.length; i++) {
+    const item = activeCloudList[i];
+    const key = getKey(item);
+    if (key) {
+      mergedMap.set(key, mergePair(mergedMap.get(key), item));
+    }
+  }
+
+  const mergedList = Array.from(mergedMap.values());
+  mergedList.sort(sortFn);
+  setCache(mergedList);
+  safeSetLocalStorage(storageKey, mergedList);
+
+  return { mergedList, validLocalList, cloudIds, syncedIds };
+}
+
+async function fetchCollectionWithSync({
+  collectionName,
+  getLocal,
+  getKey,
+  mergePair,
+  sortFn,
+  storageKey,
+  setCache
+}) {
+  const localList = getLocal();
 
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     try {
@@ -567,60 +678,122 @@ export async function fetchQuotations() {
         const { collection, getDocs, doc, setDoc } = await getFirestoreOps();
         await syncDeletedRecordsFromCloud(db, getFirestoreOps);
 
-        const querySnapshot = await withTimeout(getDocs(collection(db, 'quotations')), 10000);
+        const querySnapshot = await withTimeout(getDocs(collection(db, collectionName)), 10000);
         const cloudList = [];
         querySnapshot.forEach((docSnap) => {
           cloudList.push({ id: docSnap.id, ...docSnap.data() });
         });
 
-        const deletedIds = getDeletedIds();
-        const activeCloudList = cloudList.filter(c => c && c.id && !deletedIds.has(c.id));
-        markAsSynced(activeCloudList.map(c => c.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(activeCloudList.map(c => c.id));
-
-        // Purge items from localList if they were deleted or were previously synced to cloud and are now absent
-        const validLocalList = (localList || []).filter(item => {
-          if (!item || !item.id) return false;
-          if (deletedIds.has(item.id)) return false;
-          if (syncedIds.has(item.id) && !cloudIds.has(item.id)) return false; // Was deleted from cloud!
-          return true;
+        const { mergedList, validLocalList, cloudIds, syncedIds } = reconcileRecords({
+          localList,
+          cloudList,
+          getKey,
+          mergePair,
+          sortFn,
+          storageKey,
+          setCache
         });
 
-        // 1. Merge cloud and valid local data
-        const mergedMap = new Map();
-        validLocalList.forEach(item => {
-          mergedMap.set(item.id, item);
-        });
-        activeCloudList.forEach(item => {
-          const local = mergedMap.get(item.id);
-          if (!local || new Date(item.updatedAt || 0) >= new Date(local.updatedAt || 0)) {
-            mergedMap.set(item.id, item);
-          }
-        });
-
-        // 2. AUTO-SYNC: ONLY upload local items that are genuinely new (never synced and not deleted)
-        const newUnsyncedLocal = validLocalList.filter(l => !cloudIds.has(l.id) && !syncedIds.has(l.id));
-        if (newUnsyncedLocal.length > 0) {
-          Promise.all(newUnsyncedLocal.map(item => 
-            setDoc(doc(db, 'quotations', item.id), sanitizeForFirestore(item), { merge: true })
+        // AUTO-SYNC: Push only genuinely new unsynced local items to cloud
+        const missingInCloud = validLocalList.filter(item => !cloudIds.has(item.id) && !syncedIds.has(item.id));
+        if (missingInCloud.length > 0) {
+          Promise.all(missingInCloud.map(item =>
+            setDoc(doc(db, collectionName, item.id), sanitizeForFirestore(item), { merge: true })
               .then(() => markAsSynced(item.id))
-          )).catch(e => console.warn('Background quotation auto-upload error:', e));
+          )).catch(e => console.warn(`Background ${collectionName} auto-upload error:`, e));
         }
 
-        const mergedList = Array.from(mergedMap.values());
-        mergedList.sort((a, b) => new Date(b.updatedAt || b.date) - new Date(a.updatedAt || a.date));
-        cachedQuotations = mergedList;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.QUOTATIONS, mergedList);
         return mergedList;
       }
     } catch (err) {
-      console.warn('Firestore quotations sync skipped:', err.message);
+      console.warn(`Firestore ${collectionName} sync skipped:`, err.message);
     }
   }
 
   const deletedIds = getDeletedIds();
-  return (localList || []).filter(q => q && q.id && !deletedIds.has(q.id));
+  return (localList || []).filter(item => item && item.id && !deletedIds.has(item.id));
+}
+
+function subscribeToCollection({
+  collectionName,
+  getLocal,
+  getKey,
+  mergePair,
+  sortFn,
+  storageKey,
+  setCache,
+  callback
+}) {
+  if (typeof window === 'undefined') return () => {};
+  let unsubscribe = null;
+  let active = true;
+
+  getDbInstance().then(async (db) => {
+    if (!db || !active) return;
+    try {
+      const { collection, onSnapshot } = await getFirestoreOps();
+      unsubscribe = onSnapshot(collection(db, collectionName), (snapshot) => {
+        const deletedIds = getDeletedIds();
+        const cloudList = [];
+        snapshot.forEach(docSnap => {
+          if (!deletedIds.has(docSnap.id)) {
+            cloudList.push({ id: docSnap.id, ...docSnap.data() });
+          }
+        });
+
+        const { mergedList } = reconcileRecords({
+          localList: getLocal(),
+          cloudList,
+          getKey,
+          mergePair,
+          sortFn,
+          storageKey,
+          setCache
+        });
+        callback(mergedList);
+      }, (err) => {
+        console.warn(`Real-time ${collectionName} sync listener note:`, err.message);
+      });
+    } catch (e) {
+      console.warn(`Failed to attach ${collectionName} sync listener:`, e);
+    }
+  }).catch(() => {});
+
+  return () => {
+    active = false;
+    if (typeof unsubscribe === 'function') unsubscribe();
+  };
+}
+
+const getQuoteKey = (q) => q?.id || '';
+const mergeQuotePair = (local, cloud) => {
+  if (!local || new Date(cloud.updatedAt || 0) >= new Date(local.updatedAt || 0)) {
+    return cloud;
+  }
+  return local;
+};
+const sortQuotesDesc = (a, b) => new Date((b && (b.updatedAt || b.date)) || 0) - new Date((a && (a.updatedAt || a.date)) || 0);
+
+const getClientKey = (c) => (c.companyName || c.name || c.id || '').trim().toLowerCase();
+const mergeClientPair = (local, cloud) => ({ ...(local || {}), ...cloud });
+const sortClientsAsc = (a, b) => (a.companyName || '').localeCompare(b.companyName || '');
+
+const getProductKey = (p) => (p.id || p.name || '').trim().toLowerCase();
+const mergeProductPair = (local, cloud) => ({ ...(local || {}), ...cloud });
+const sortProductsAsc = (a, b) => (a.name || '').localeCompare(b.name || '');
+
+// ==================== QUOTATIONS ====================
+
+export async function fetchQuotations() {
+  return fetchCollectionWithSync({
+    collectionName: 'quotations',
+    getLocal: getLocalQuotations,
+    getKey: getQuoteKey,
+    mergePair: mergeQuotePair,
+    sortFn: sortQuotesDesc,
+    storageKey: LOCAL_STORAGE_KEYS.QUOTATIONS,
+    setCache: (list) => { cachedQuotations = list; }
+  });
 }
 
 export async function saveQuotation(quotation) {
@@ -689,68 +862,15 @@ export async function deleteQuotation(id) {
 // ==================== CLIENTS ====================
 
 export async function fetchClients() {
-  const localList = getLocalClients();
-
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const db = await getDbInstance();
-      if (db) {
-        const { collection, getDocs, doc, setDoc } = await getFirestoreOps();
-        await syncDeletedRecordsFromCloud(db, getFirestoreOps);
-
-        const snap = await withTimeout(getDocs(collection(db, 'clients')), 10000);
-        const cloudList = [];
-        snap.forEach(d => cloudList.push({ id: d.id, ...d.data() }));
-
-        const deletedIds = getDeletedIds();
-        const activeCloudList = cloudList.filter(c => c && c.id && !deletedIds.has(c.id));
-        markAsSynced(activeCloudList.map(c => c.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(activeCloudList.map(c => c.id));
-
-        // Purge items from localList if they were deleted or were previously synced to cloud and are now absent
-        const validLocalList = (localList || []).filter(c => {
-          if (!c || !c.id) return false;
-          if (deletedIds.has(c.id)) return false;
-          if (syncedIds.has(c.id) && !cloudIds.has(c.id)) return false; // Was deleted from cloud!
-          return true;
-        });
-
-        const clientMap = new Map();
-        validLocalList.forEach(c => {
-          const key = (c.companyName || c.name || c.id || '').trim().toLowerCase();
-          if (key) clientMap.set(key, c);
-        });
-        activeCloudList.forEach(c => {
-          const key = (c.companyName || c.name || c.id || '').trim().toLowerCase();
-          if (key) {
-            const local = clientMap.get(key);
-            clientMap.set(key, { ...(local || {}), ...c });
-          }
-        });
-
-        // AUTO-SYNC: Push only genuinely new unsynced local clients to cloud
-        const missingInCloud = validLocalList.filter(c => !cloudIds.has(c.id) && !syncedIds.has(c.id));
-        if (missingInCloud.length > 0) {
-          Promise.all(missingInCloud.map(c => 
-            setDoc(doc(db, 'clients', c.id), sanitizeForFirestore(c), { merge: true })
-              .then(() => markAsSynced(c.id))
-          )).catch(e => console.warn('Background client auto-upload error:', e));
-        }
-
-        const merged = Array.from(clientMap.values());
-        merged.sort((a, b) => (a.companyName || '').localeCompare(b.companyName || ''));
-        cachedClients = merged;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.CLIENTS, merged);
-        return merged;
-      }
-    } catch (err) {
-      console.warn('Firestore clients sync skipped:', err.message);
-    }
-  }
-
-  const deletedIds = getDeletedIds();
-  return (localList || []).filter(c => c && c.id && !deletedIds.has(c.id));
+  return fetchCollectionWithSync({
+    collectionName: 'clients',
+    getLocal: getLocalClients,
+    getKey: getClientKey,
+    mergePair: mergeClientPair,
+    sortFn: sortClientsAsc,
+    storageKey: LOCAL_STORAGE_KEYS.CLIENTS,
+    setCache: (list) => { cachedClients = list; }
+  });
 }
 
 export async function saveClient(client) {
@@ -845,68 +965,15 @@ export async function deleteClient(id) {
 // ==================== PRODUCTS ====================
 
 export async function fetchProducts() {
-  const localList = getLocalProducts();
-
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const db = await getDbInstance();
-      if (db) {
-        const { collection, getDocs, doc, setDoc } = await getFirestoreOps();
-        await syncDeletedRecordsFromCloud(db, getFirestoreOps);
-
-        const snap = await withTimeout(getDocs(collection(db, 'products')), 10000);
-        const cloudList = [];
-        snap.forEach(d => cloudList.push({ id: d.id, ...d.data() }));
-
-        const deletedIds = getDeletedIds();
-        const activeCloudList = cloudList.filter(p => p && p.id && !deletedIds.has(p.id));
-        markAsSynced(activeCloudList.map(p => p.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(activeCloudList.map(p => p.id));
-
-        // Purge items from localList if they were deleted or were previously synced to cloud and are now absent
-        const validLocalList = (localList || []).filter(p => {
-          if (!p || !p.id) return false;
-          if (deletedIds.has(p.id)) return false;
-          if (syncedIds.has(p.id) && !cloudIds.has(p.id)) return false; // Was deleted from cloud!
-          return true;
-        });
-
-        const prodMap = new Map();
-        validLocalList.forEach(p => {
-          const key = (p.id || p.name || '').trim().toLowerCase();
-          if (key) prodMap.set(key, p);
-        });
-        activeCloudList.forEach(p => {
-          const key = (p.id || p.name || '').trim().toLowerCase();
-          if (key) {
-            const local = prodMap.get(key);
-            prodMap.set(key, { ...(local || {}), ...p });
-          }
-        });
-
-        // AUTO-SYNC: Push only genuinely new unsynced local products to cloud
-        const missingInCloud = validLocalList.filter(p => !cloudIds.has(p.id) && !syncedIds.has(p.id));
-        if (missingInCloud.length > 0) {
-          Promise.all(missingInCloud.map(p => 
-            setDoc(doc(db, 'products', p.id), sanitizeForFirestore(p), { merge: true })
-              .then(() => markAsSynced(p.id))
-          )).catch(e => console.warn('Background product auto-upload error:', e));
-        }
-
-        const merged = Array.from(prodMap.values());
-        merged.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        cachedProducts = merged;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.PRODUCTS, merged);
-        return merged;
-      }
-    } catch (err) {
-      console.warn('Firestore products sync skipped:', err.message);
-    }
-  }
-
-  const deletedIds = getDeletedIds();
-  return (localList || []).filter(p => p && p.id && !deletedIds.has(p.id));
+  return fetchCollectionWithSync({
+    collectionName: 'products',
+    getLocal: getLocalProducts,
+    getKey: getProductKey,
+    mergePair: mergeProductPair,
+    sortFn: sortProductsAsc,
+    storageKey: LOCAL_STORAGE_KEYS.PRODUCTS,
+    setCache: (list) => { cachedProducts = list; }
+  });
 }
 
 export async function saveProduct(product) {
@@ -1173,188 +1240,46 @@ export async function syncAllToFirebase() {
  * Any save/edit/delete made on any laptop fires callback on all other laptops in <200ms.
  */
 export function subscribeToQuotations(callback) {
-  if (typeof window === 'undefined') return () => {};
-  let unsubscribe = null;
-  let active = true;
-
-  getDbInstance().then(async (db) => {
-    if (!db || !active) return;
-    try {
-      const { collection, onSnapshot } = await getFirestoreOps();
-      unsubscribe = onSnapshot(collection(db, 'quotations'), (snapshot) => {
-        const deletedIds = getDeletedIds();
-        const cloudList = [];
-        snapshot.forEach(docSnap => {
-          if (!deletedIds.has(docSnap.id)) {
-            cloudList.push({ id: docSnap.id, ...docSnap.data() });
-          }
-        });
-
-        markAsSynced(cloudList.map(c => c.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(cloudList.map(c => c.id));
-
-        const localList = getLocalQuotations();
-        const validLocal = (localList || []).filter(item => {
-          if (!item || !item.id || deletedIds.has(item.id)) return false;
-          if (syncedIds.has(item.id) && !cloudIds.has(item.id)) return false; // Deleted from cloud!
-          return true;
-        });
-
-        const mergedMap = new Map();
-        validLocal.forEach(item => {
-          mergedMap.set(item.id, item);
-        });
-        cloudList.forEach(item => {
-          const local = mergedMap.get(item.id);
-          if (!local || new Date(item.updatedAt || 0) >= new Date(local.updatedAt || 0)) {
-            mergedMap.set(item.id, item);
-          }
-        });
-
-        const mergedList = Array.from(mergedMap.values());
-        mergedList.sort((a, b) => new Date(b.updatedAt || b.date) - new Date(a.updatedAt || a.date));
-        cachedQuotations = mergedList;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.QUOTATIONS, mergedList);
-        callback(mergedList);
-      }, (err) => {
-        console.warn('Real-time quotation sync listener note:', err.message);
-      });
-    } catch (e) {
-      console.warn('Failed to attach quotation sync listener:', e);
-    }
-  }).catch(() => {});
-
-  return () => {
-    active = false;
-    if (typeof unsubscribe === 'function') unsubscribe();
-  };
+  return subscribeToCollection({
+    collectionName: 'quotations',
+    getLocal: getLocalQuotations,
+    getKey: getQuoteKey,
+    mergePair: mergeQuotePair,
+    sortFn: sortQuotesDesc,
+    storageKey: LOCAL_STORAGE_KEYS.QUOTATIONS,
+    setCache: (list) => { cachedQuotations = list; },
+    callback
+  });
 }
 
 /**
  * Attaches real-time Firestore listener for client directory.
  */
 export function subscribeToClients(callback) {
-  if (typeof window === 'undefined') return () => {};
-  let unsubscribe = null;
-  let active = true;
-
-  getDbInstance().then(async (db) => {
-    if (!db || !active) return;
-    try {
-      const { collection, onSnapshot } = await getFirestoreOps();
-      unsubscribe = onSnapshot(collection(db, 'clients'), (snapshot) => {
-        const deletedIds = getDeletedIds();
-        const cloudList = [];
-        snapshot.forEach(d => {
-          if (!deletedIds.has(d.id)) {
-            cloudList.push({ id: d.id, ...d.data() });
-          }
-        });
-
-        markAsSynced(cloudList.map(c => c.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(cloudList.map(c => c.id));
-
-        const localList = getLocalClients();
-        const validLocal = (localList || []).filter(c => {
-          if (!c || !c.id || deletedIds.has(c.id)) return false;
-          if (syncedIds.has(c.id) && !cloudIds.has(c.id)) return false; // Deleted from cloud!
-          return true;
-        });
-
-        const clientMap = new Map();
-        validLocal.forEach(c => {
-          const key = (c.companyName || c.name || c.id || '').trim().toLowerCase();
-          if (key) clientMap.set(key, c);
-        });
-        cloudList.forEach(c => {
-          const key = (c.companyName || c.name || c.id || '').trim().toLowerCase();
-          if (key) {
-            const local = clientMap.get(key);
-            clientMap.set(key, { ...(local || {}), ...c });
-          }
-        });
-
-        const merged = Array.from(clientMap.values());
-        merged.sort((a, b) => (a.companyName || '').localeCompare(b.companyName || ''));
-        cachedClients = merged;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.CLIENTS, merged);
-        callback(merged);
-      }, (err) => {
-        console.warn('Real-time client sync listener note:', err.message);
-      });
-    } catch (e) {
-      console.warn('Failed to attach client sync listener:', e);
-    }
-  }).catch(() => {});
-
-  return () => {
-    active = false;
-    if (typeof unsubscribe === 'function') unsubscribe();
-  };
+  return subscribeToCollection({
+    collectionName: 'clients',
+    getLocal: getLocalClients,
+    getKey: getClientKey,
+    mergePair: mergeClientPair,
+    sortFn: sortClientsAsc,
+    storageKey: LOCAL_STORAGE_KEYS.CLIENTS,
+    setCache: (list) => { cachedClients = list; },
+    callback
+  });
 }
 
 /**
  * Attaches real-time Firestore listener for product catalog.
  */
 export function subscribeToProducts(callback) {
-  if (typeof window === 'undefined') return () => {};
-  let unsubscribe = null;
-  let active = true;
-
-  getDbInstance().then(async (db) => {
-    if (!db || !active) return;
-    try {
-      const { collection, onSnapshot } = await getFirestoreOps();
-      unsubscribe = onSnapshot(collection(db, 'products'), (snapshot) => {
-        const deletedIds = getDeletedIds();
-        const cloudList = [];
-        snapshot.forEach(d => {
-          if (!deletedIds.has(d.id)) {
-            cloudList.push({ id: d.id, ...d.data() });
-          }
-        });
-
-        markAsSynced(cloudList.map(p => p.id));
-        const syncedIds = getSyncedIds();
-        const cloudIds = new Set(cloudList.map(p => p.id));
-
-        const localList = getLocalProducts();
-        const validLocal = (localList || []).filter(p => {
-          if (!p || !p.id || deletedIds.has(p.id)) return false;
-          if (syncedIds.has(p.id) && !cloudIds.has(p.id)) return false; // Deleted from cloud!
-          return true;
-        });
-
-        const prodMap = new Map();
-        validLocal.forEach(p => {
-          const key = (p.id || p.name || '').trim().toLowerCase();
-          if (key) prodMap.set(key, p);
-        });
-        cloudList.forEach(p => {
-          const key = (p.id || p.name || '').trim().toLowerCase();
-          if (key) {
-            const local = prodMap.get(key);
-            prodMap.set(key, { ...(local || {}), ...p });
-          }
-        });
-
-        const merged = Array.from(prodMap.values());
-        merged.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        cachedProducts = merged;
-        safeSetLocalStorage(LOCAL_STORAGE_KEYS.PRODUCTS, merged);
-        callback(merged);
-      }, (err) => {
-        console.warn('Real-time product sync listener note:', err.message);
-      });
-    } catch (e) {
-      console.warn('Failed to attach product sync listener:', e);
-    }
-  }).catch(() => {});
-
-  return () => {
-    active = false;
-    if (typeof unsubscribe === 'function') unsubscribe();
-  };
+  return subscribeToCollection({
+    collectionName: 'products',
+    getLocal: getLocalProducts,
+    getKey: getProductKey,
+    mergePair: mergeProductPair,
+    sortFn: sortProductsAsc,
+    storageKey: LOCAL_STORAGE_KEYS.PRODUCTS,
+    setCache: (list) => { cachedProducts = list; },
+    callback
+  });
 }

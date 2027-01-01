@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useDeferredValue, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useDeferredValue, useRef, lazy, Suspense } from 'react';
 import Sidebar from './components/Sidebar';
 import TopHeader from './components/TopHeader';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -36,6 +36,7 @@ import {
   Laptop
 } from 'lucide-react';
 import { parseIncomingSharePayload, clearShareUrlHash } from './utils/shareLink';
+import { classifyDocumentType } from './utils/documentUtils';
 
 // Lazy-loaded views for blazing-fast initial paint & zero bundle bloat
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -220,13 +221,25 @@ export default function App() {
   // Toast notifications & global confirm dialog
   const [toast, setToast] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
+  const toastTimerRef = useRef(null);
 
   const showToast = useCallback((message, type = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    const timer = setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
       setToast(prev => (prev?.message === message ? null : prev));
     }, 3500);
-    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -358,29 +371,17 @@ export default function App() {
     }
   }, [proformaSourceQuote]);
 
-  // Background Reload / Cloud Sync Handler
-  const loadData = useCallback(async () => {
-    try {
-      const [quotesList, clientsList, prodsList, settingsData] = await Promise.all([
-        fetchQuotations(),
-        fetchClients(),
-        fetchProducts(),
-        fetchCompanySettings()
-      ]);
-      if (quotesList && quotesList.length > 0) setQuotations(quotesList);
-      const mergedClients = mergeClientsFromDocuments(clientsList || [], quotesList || []);
-      if (mergedClients && mergedClients.length > 0) setClients(mergedClients);
-      if (prodsList && prodsList.length > 0) setProducts(prodsList);
-      if (settingsData) setCompanySettings(settingsData);
-    } catch (err) {
-      console.warn('Background sync note:', err.message);
-    }
-  }, []);
+  // Background Reload / Cloud Sync Handler with in-flight deduplication & cooldown
+  const syncInFlightRef = useRef(null);
+  const lastSyncAtRef = useRef(0);
 
-  // Non-blocking background sync on initial startup
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  const loadData = useCallback(async (force = true) => {
+    const isForced = force !== false;
+    const now = Date.now();
+    if (syncInFlightRef.current) return syncInFlightRef.current;
+    if (!isForced && now - lastSyncAtRef.current < 8000) return;
+
+    syncInFlightRef.current = (async () => {
       try {
         const [quotesList, clientsList, prodsList, settingsData] = await Promise.all([
           fetchQuotations(),
@@ -388,20 +389,26 @@ export default function App() {
           fetchProducts(),
           fetchCompanySettings()
         ]);
-        if (!active) return;
         if (quotesList && quotesList.length > 0) setQuotations(quotesList);
         const mergedClients = mergeClientsFromDocuments(clientsList || [], quotesList || []);
         if (mergedClients && mergedClients.length > 0) setClients(mergedClients);
         if (prodsList && prodsList.length > 0) setProducts(prodsList);
         if (settingsData) setCompanySettings(settingsData);
+        lastSyncAtRef.current = Date.now();
       } catch (err) {
         console.warn('Background sync note:', err.message);
+      } finally {
+        syncInFlightRef.current = null;
       }
     })();
-    return () => {
-      active = false;
-    };
+
+    return syncInFlightRef.current;
   }, []);
+
+  // Non-blocking background sync on initial startup
+  useEffect(() => {
+    loadData(true);
+  }, [loadData]);
 
   // Multi-laptop continuous synchronization: real-time Firestore listeners + focus re-sync
   useEffect(() => {
@@ -424,15 +431,15 @@ export default function App() {
     });
 
     const handleSyncTrigger = () => {
-      loadData();
+      loadData(false);
     };
     window.addEventListener('focus', handleSyncTrigger);
     window.addEventListener('online', handleSyncTrigger);
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        loadData();
+        loadData(false);
       }
-    }, 20000);
+    }, 120000);
 
     return () => {
       unsubQuotes();
@@ -457,22 +464,14 @@ export default function App() {
     for (let i = 0; i < len; i++) {
       const q = safeQuotes[i];
       if (!q) continue;
-      const isDC = q.isDeliveryChallan || q.documentType === 'Delivery Challan';
-      if (isDC) {
-        const isDemo = Boolean(q.isDemoChallan || q.purpose === 'Demonstration / Exhibition' || (q.challanNo && (q.challanNo.includes('DEMO') || q.challanNo.includes('DCD'))));
-        if (isDemo) {
-          demoChallans.push(q);
-        } else {
-          challans.push(q);
-        }
-        continue;
-      }
-      const isTI = q.isTaxInvoice || q.documentType === 'Tax Invoice' || q.documentType === 'Final Invoice' || q.documentType === 'Invoice';
-      const isPI = q.isProforma || q.documentType === 'Proforma Invoice';
-
-      if (isTI) {
+      const docType = classifyDocumentType(q);
+      if (docType === 'demo-challan') {
+        demoChallans.push(q);
+      } else if (docType === 'challan') {
+        challans.push(q);
+      } else if (docType === 'invoice') {
         taxInvoices.push(q);
-      } else if (isPI) {
+      } else if (docType === 'proforma') {
         proformas.push(q);
       } else {
         quotes.push(q);
@@ -538,7 +537,7 @@ export default function App() {
   const handleRefreshAll = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await loadData();
+      await loadData(true);
       showToast('All data and documents refreshed successfully.');
     } catch (err) {
       console.warn('Refresh note:', err);
@@ -777,50 +776,36 @@ export default function App() {
     // Automatically sync customer data from the created quotation / proforma / invoice / challan
     const clientName = (saved.clientName || saved.customerName || saved.companyName || '').trim();
     if (clientName) {
-      setClients(prevClients => {
-        const lowerName = clientName.toLowerCase();
-        const existingIdx = prevClients.findIndex(c => 
-          c.companyName?.trim().toLowerCase() === lowerName ||
-          (saved.clientId && c.id === saved.clientId) ||
-          (saved.clientGstin && c.gstin && c.gstin.trim().toUpperCase() === saved.clientGstin.trim().toUpperCase())
-        );
+      const clientPayload = {
+        id: saved.clientId || undefined,
+        companyName: clientName,
+        contactPerson: saved.contactPerson || '',
+        email: saved.clientEmail || saved.email || '',
+        phone: saved.clientPhone || saved.contactPhone || saved.phone || '',
+        gstin: saved.clientGstin || saved.customerGstin || saved.gstin || '',
+        state: saved.clientState || saved.state || 'Maharashtra',
+        stateCode: saved.clientStateCode || '27',
+        billingAddress: saved.billingAddress || '',
+        shippingAddress: saved.shippingAddress || saved.billingAddress || '',
+        status: 'Active',
+        updatedAt: new Date().toISOString()
+      };
 
-        const clientId = existingIdx >= 0 
-          ? prevClients[existingIdx].id 
-          : (saved.clientId || ('client-' + Date.now()));
-
-        const clientPayload = {
-          id: clientId,
-          companyName: clientName,
-          contactPerson: saved.contactPerson || (existingIdx >= 0 ? prevClients[existingIdx].contactPerson : '') || '',
-          email: saved.clientEmail || saved.email || (existingIdx >= 0 ? prevClients[existingIdx].email : '') || '',
-          phone: saved.clientPhone || saved.contactPhone || saved.phone || (existingIdx >= 0 ? prevClients[existingIdx].phone : '') || '',
-          gstin: saved.clientGstin || saved.customerGstin || saved.gstin || (existingIdx >= 0 ? prevClients[existingIdx].gstin : '') || '',
-          state: saved.clientState || saved.state || (existingIdx >= 0 ? prevClients[existingIdx].state : '') || 'Maharashtra',
-          stateCode: saved.clientStateCode || (existingIdx >= 0 ? prevClients[existingIdx].stateCode : '') || '27',
-          billingAddress: saved.billingAddress || (existingIdx >= 0 ? prevClients[existingIdx].billingAddress : '') || '',
-          shippingAddress: saved.shippingAddress || saved.billingAddress || (existingIdx >= 0 ? prevClients[existingIdx].shippingAddress : '') || '',
-          status: existingIdx >= 0 ? (prevClients[existingIdx].status || 'Active') : 'Active',
-          updatedAt: new Date().toISOString()
-        };
-
-        saveClient(clientPayload).catch(e => console.warn('Background client sync error:', e));
-
-        const baseList = existingIdx >= 0 
-          ? prevClients.map((c, i) => i === existingIdx ? { ...c, ...clientPayload } : c)
-          : [clientPayload, ...prevClients];
-
-        const deduped = [];
-        const seen = new Set();
-        for (let i = 0; i < baseList.length; i++) {
-          const c = baseList[i];
-          const key = (c.companyName || '').trim().toLowerCase();
-          if (!key || seen.has(key)) continue;
-          seen.add(key);
-          deduped.push(c);
-        }
-        return deduped;
-      });
+      saveClient(clientPayload)
+        .then((savedClient) => {
+          setClients(prevClients => {
+            const lowerName = (savedClient.companyName || '').trim().toLowerCase();
+            const existingIdx = prevClients.findIndex(c =>
+              c.id === savedClient.id ||
+              (lowerName && c.companyName?.trim().toLowerCase() === lowerName)
+            );
+            const next = existingIdx >= 0
+              ? prevClients.map((c, i) => i === existingIdx ? { ...c, ...savedClient } : c)
+              : [savedClient, ...prevClients];
+            return next;
+          });
+        })
+        .catch(e => console.warn('Background client sync error:', e));
     }
 
     showToast('Document saved successfully!');
@@ -916,6 +901,83 @@ export default function App() {
     showToast('Company profile and letterhead updated.');
   }, [showToast]);
 
+  // Stable callbacks for child views & modals
+  const handleOpenShare = useCallback((doc) => setShareQuotation(doc), []);
+  const handleCloseShare = useCallback(() => setShareQuotation(null), []);
+  const handleOpenSync = useCallback(() => setShowSyncModal(true), []);
+  const handleCloseSync = useCallback(() => setShowSyncModal(false), []);
+  const handleResetErrorBoundary = useCallback(() => handleSelectTab('dashboard'), [handleSelectTab]);
+  const handleCancelEditor = useCallback(() => setActiveTab('quotes'), []);
+  const handleViewFromEditor = useCallback((saved) => {
+    setCurrentQuotation(saved);
+    setActiveTab('preview');
+  }, []);
+  const handleDeleteDirect = useCallback((id) => handleDeleteQuotation(id, true), [handleDeleteQuotation]);
+  const handleDeleteClientDirect = useCallback((id) => handleDeleteClient(id, true), [handleDeleteClient]);
+  const handleClearProformaSource = useCallback(() => {
+    setProformaSourceQuote(null);
+    setProformaInitialMode('cards');
+  }, []);
+  const handleClearInvoiceSource = useCallback(() => {
+    setProformaSourceQuote(null);
+    setInvoicesInitialMode('cards');
+  }, []);
+  const handleSaveProforma = useCallback((saved, andView) => {
+    handleSaveQuotation(saved);
+    setProformaInitialMode('cards');
+    if (andView) {
+      handleViewQuotation(saved);
+    } else {
+      handleSelectTab('proforma');
+    }
+  }, [handleSaveQuotation, handleViewQuotation, handleSelectTab]);
+  const handleSaveInvoice = useCallback((saved, andView) => {
+    handleSaveQuotation(saved);
+    setInvoicesInitialMode('cards');
+    if (andView) {
+      handleViewQuotation(saved);
+    }
+  }, [handleSaveQuotation, handleViewQuotation]);
+  const handleSaveChallan = useCallback((saved) => {
+    handleSaveQuotation(saved);
+    setChallanInitialMode('list');
+    setChallanSourceDoc(null);
+    showToast('Delivery Challan saved successfully.');
+  }, [handleSaveQuotation, showToast]);
+  const handleSaveDemoChallan = useCallback((saved) => {
+    handleSaveQuotation(saved);
+    setDemoChallanInitialMode('list');
+    setDemoChallanSourceDoc(null);
+    showToast('Demo Delivery Challan saved successfully.');
+  }, [handleSaveQuotation, showToast]);
+  const handlePreviewBack = useCallback(() => {
+    if (previewReturnTab) {
+      const target = previewReturnTab;
+      setPreviewReturnTab(null);
+      setActiveTab(target);
+    } else {
+      const docType = classifyDocumentType(currentQuotation);
+      if (docType === 'demo-challan') setActiveTab('demo-challans');
+      else if (docType === 'challan') setActiveTab('challans');
+      else if (docType === 'invoice') setActiveTab('invoices');
+      else if (docType === 'proforma') setActiveTab('proforma');
+      else setActiveTab('quotes');
+    }
+  }, [previewReturnTab, currentQuotation]);
+  const handlePreviewEdit = useCallback(() => {
+    const docType = classifyDocumentType(currentQuotation);
+    if (docType === 'demo-challan') setActiveTab('demo-challans');
+    else if (docType === 'challan') setActiveTab('challans');
+    else if (docType === 'invoice') setActiveTab('invoices');
+    else if (docType === 'proforma') {
+      setProformaSourceQuote(currentQuotation);
+      setActiveTab('proforma');
+    } else {
+      setActiveTab('editor');
+    }
+  }, [currentQuotation]);
+  const handleShareCurrent = useCallback(() => setShareQuotation(currentQuotation), [currentQuotation]);
+
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#f6f8fb] text-slate-800 flex font-sans antialiased">
       
@@ -944,7 +1006,7 @@ export default function App() {
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           onOpenSettings={handleOpenSettings}
-          onOpenSync={() => setShowSyncModal(true)}
+          onOpenSync={handleOpenSync}
           companySettings={companySettings}
           quotations={quotationsOnly}
           onQuickAction={handleNewQuotation}
@@ -958,7 +1020,7 @@ export default function App() {
         {/* Viewport Router - Screen-fit Scroll Area */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 lg:p-7 w-full">
           <div className="max-w-[1600px] mx-auto w-full space-y-6">
-            <ErrorBoundary onReset={() => handleSelectTab('dashboard')}>
+            <ErrorBoundary onReset={handleResetErrorBoundary}>
               <Suspense fallback={<ModuleLoader />}>
                 <div key={activeTab} className="screen-enter w-full">
                 {/* SCREEN 1: DASHBOARD */}
@@ -974,7 +1036,7 @@ export default function App() {
                     onViewQuotation={handleViewQuotation}
                     onEditQuotation={handleEditQuotation}
                     onDeleteQuotation={handleDeleteQuotation}
-                    onShareQuotation={(q) => setShareQuotation(q)}
+                    onShareQuotation={handleOpenShare}
                     onNavigateTab={handleSelectTab}
                     onConvertToProforma={handleConvertToProforma}
                     onConvertDocument={handleConvertDocument}
@@ -990,7 +1052,7 @@ export default function App() {
                   onViewQuotation={handleViewQuotation}
                   onEditQuotation={handleEditQuotation}
                   onDeleteQuotation={handleDeleteQuotation}
-                  onShareQuotation={(q) => setShareQuotation(q)}
+                  onShareQuotation={handleOpenShare}
                   onConvertToProforma={handleConvertToProforma}
                   onConvertDocument={handleConvertDocument}
                   onNavigateTab={handleSelectTab}
@@ -1007,11 +1069,8 @@ export default function App() {
                   companySettings={companySettings}
                   onSave={handleSaveQuotation}
                   onSaveClientQuick={handleSaveClient}
-                  onCancel={() => setActiveTab('quotes')}
-                  onView={(saved) => {
-                    setCurrentQuotation(saved);
-                    setActiveTab('preview');
-                  }}
+                  onCancel={handleCancelEditor}
+                  onView={handleViewFromEditor}
                 />
               )}
 
@@ -1068,36 +1127,9 @@ export default function App() {
                     <QuotationPreview
                     quotation={currentQuotation}
                     companySettings={companySettings}
-                    onBack={() => {
-                      if (previewReturnTab) {
-                        const target = previewReturnTab;
-                        setPreviewReturnTab(null);
-                        setActiveTab(target);
-                      } else if (currentQuotation?.isDeliveryChallan || currentQuotation?.documentType === 'Delivery Challan') {
-                        const isDemo = currentQuotation?.isDemoChallan || currentQuotation?.purpose === 'Demonstration / Exhibition' || (currentQuotation?.challanNo && (currentQuotation.challanNo.includes('DEMO') || currentQuotation.challanNo.includes('DCD')));
-                        setActiveTab(isDemo ? 'demo-challans' : 'challans');
-                      } else if (currentQuotation?.isTaxInvoice || currentQuotation?.documentType === 'Tax Invoice' || currentQuotation?.documentType === 'Final Invoice' || currentQuotation?.documentType === 'Invoice') {
-                        setActiveTab('invoices');
-                      } else if (currentQuotation?.isProforma || currentQuotation?.documentType === 'Proforma Invoice') {
-                        setActiveTab('proforma');
-                      } else {
-                        setActiveTab('quotes');
-                      }
-                    }}
-                    onEdit={() => {
-                      if (currentQuotation?.isDeliveryChallan || currentQuotation?.documentType === 'Delivery Challan') {
-                        const isDemo = currentQuotation?.isDemoChallan || currentQuotation?.purpose === 'Demonstration / Exhibition' || (currentQuotation?.challanNo && (currentQuotation.challanNo.includes('DEMO') || currentQuotation.challanNo.includes('DCD')));
-                        setActiveTab(isDemo ? 'demo-challans' : 'challans');
-                      } else if (currentQuotation?.isTaxInvoice || currentQuotation?.documentType === 'Tax Invoice' || currentQuotation?.documentType === 'Final Invoice' || currentQuotation?.documentType === 'Invoice') {
-                        setActiveTab('invoices');
-                      } else if (currentQuotation?.isProforma || currentQuotation?.documentType === 'Proforma Invoice') {
-                        setProformaSourceQuote(currentQuotation);
-                        setActiveTab('proforma');
-                      } else {
-                        setActiveTab('editor');
-                      }
-                    }}
-                    onShare={() => setShareQuotation(currentQuotation)}
+                    onBack={handlePreviewBack}
+                    onEdit={handlePreviewEdit}
+                    onShare={handleShareCurrent}
                     onConvertToProforma={handleConvertToProforma}
                     onConvertDocument={handleConvertDocument}
                   />
@@ -1139,22 +1171,11 @@ export default function App() {
                   quotations={quotations}
                   companySettings={companySettings}
                   initialQuotation={proformaSourceQuote}
-                  onClearInitialQuotation={() => {
-                    setProformaSourceQuote(null);
-                    setProformaInitialMode('cards');
-                  }}
-                  onSaveQuotation={(saved, andView) => {
-                    handleSaveQuotation(saved);
-                    setProformaInitialMode('cards');
-                    if (andView) {
-                      handleViewQuotation(saved);
-                    } else {
-                      handleSelectTab('proforma');
-                    }
-                  }}
+                  onClearInitialQuotation={handleClearProformaSource}
+                  onSaveQuotation={handleSaveProforma}
                   onViewQuotation={handleViewQuotation}
-                  onShareQuotation={(q) => setShareQuotation(q)}
-                  onDeleteQuotation={(id) => handleDeleteQuotation(id, true)}
+                  onShareQuotation={handleOpenShare}
+                  onDeleteQuotation={handleDeleteDirect}
                   onNavigateTab={handleSelectTab}
                   onConvertDocument={handleConvertDocument}
                 />
@@ -1170,20 +1191,11 @@ export default function App() {
                   quotations={quotations}
                   companySettings={companySettings}
                   initialQuotation={proformaSourceQuote}
-                  onClearInitialQuotation={() => {
-                    setProformaSourceQuote(null);
-                    setInvoicesInitialMode('cards');
-                  }}
-                  onSaveQuotation={(saved, andView) => {
-                    handleSaveQuotation(saved);
-                    setInvoicesInitialMode('cards');
-                    if (andView) {
-                      handleViewQuotation(saved);
-                    }
-                  }}
+                  onClearInitialQuotation={handleClearInvoiceSource}
+                  onSaveQuotation={handleSaveInvoice}
                   onViewQuotation={handleViewQuotation}
-                  onShareQuotation={(q) => setShareQuotation(q)}
-                  onDeleteQuotation={(id) => handleDeleteQuotation(id, true)}
+                  onShareQuotation={handleOpenShare}
+                  onDeleteQuotation={handleDeleteDirect}
                   onNavigateTab={handleSelectTab}
                   onConvertDocument={handleConvertDocument}
                 />
@@ -1198,19 +1210,12 @@ export default function App() {
                   clients={clients}
                   quotations={quotations}
                   companySettings={companySettings}
-                  onSaveChallan={(saved) => {
-                    handleSaveQuotation(saved);
-                    setChallanInitialMode('list');
-                    setChallanSourceDoc(null);
-                    showToast('Delivery Challan saved successfully.');
-                  }}
-                  onDeleteChallan={(id) => {
-                    handleDeleteQuotation(id, true);
-                  }}
+                  onSaveChallan={handleSaveChallan}
+                  onDeleteChallan={handleDeleteDirect}
                   onNavigateTab={handleSelectTab}
                   onViewQuotation={handleViewQuotation}
                   onConvertDocument={handleConvertDocument}
-                  onShareChallan={(ch) => setShareQuotation(ch)}
+                  onShareChallan={handleOpenShare}
                 />
               )}
 
@@ -1224,19 +1229,12 @@ export default function App() {
                   clients={clients}
                   quotations={quotations}
                   companySettings={companySettings}
-                  onSaveChallan={(saved) => {
-                    handleSaveQuotation(saved);
-                    setDemoChallanInitialMode('list');
-                    setDemoChallanSourceDoc(null);
-                    showToast('Demo Delivery Challan saved successfully.');
-                  }}
-                  onDeleteChallan={(id) => {
-                    handleDeleteQuotation(id, true);
-                  }}
+                  onSaveChallan={handleSaveDemoChallan}
+                  onDeleteChallan={handleDeleteDirect}
                   onNavigateTab={handleSelectTab}
                   onViewQuotation={handleViewQuotation}
                   onConvertDocument={handleConvertDocument}
-                  onShareChallan={(ch) => setShareQuotation(ch)}
+                  onShareChallan={handleOpenShare}
                 />
               )}
 
@@ -1247,7 +1245,7 @@ export default function App() {
                   quotations={quotations}
                   searchQuery={deferredSearchQuery}
                   onSaveClient={handleSaveClient}
-                  onDeleteClient={(id) => handleDeleteClient(id, true)}
+                  onDeleteClient={handleDeleteClientDirect}
                   onViewQuotation={handleViewQuotation}
                   onNavigateTab={handleSelectTab}
                 />
@@ -1279,36 +1277,40 @@ export default function App() {
         </main>
       </div>
 
-      {/* Settings Modal (Company Profile, GSTN, Logo, Bank, Firebase, Backups) */}
-      <Suspense fallback={null}>
-        <SettingsModal
-          isOpen={showSettings}
-          onClose={handleCloseSettings}
-          companySettings={companySettings}
-          onSaveCompanySettings={handleSaveCompanySettings}
-          onReloadData={loadData}
-        />
-      </Suspense>
+      {/* Conditionally mounted lazy modals — zero initial bundle download */}
+      {showSettings && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={showSettings}
+            onClose={handleCloseSettings}
+            companySettings={companySettings}
+            onSaveCompanySettings={handleSaveCompanySettings}
+            onReloadData={loadData}
+          />
+        </Suspense>
+      )}
 
-      {/* Share Modal (WhatsApp, Email) */}
-      <Suspense fallback={null}>
-        <ShareModal
-          isOpen={Boolean(shareQuotation)}
-          onClose={() => setShareQuotation(null)}
-          quotation={shareQuotation}
-          companySettings={companySettings}
-        />
-      </Suspense>
+      {Boolean(shareQuotation) && (
+        <Suspense fallback={null}>
+          <ShareModal
+            isOpen={Boolean(shareQuotation)}
+            onClose={handleCloseShare}
+            quotation={shareQuotation}
+            companySettings={companySettings}
+          />
+        </Suspense>
+      )}
 
-      {/* Multi-Device Sync Modal (Transfer data between laptops) */}
-      <Suspense fallback={null}>
-        <MultiDeviceSyncModal
-          isOpen={showSyncModal}
-          onClose={() => setShowSyncModal(false)}
-          onReloadData={loadData}
-          showToast={showToast}
-        />
-      </Suspense>
+      {showSyncModal && (
+        <Suspense fallback={null}>
+          <MultiDeviceSyncModal
+            isOpen={showSyncModal}
+            onClose={handleCloseSync}
+            onReloadData={loadData}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {/* Incoming Full-Data Transfer Confirmation Dialog */}
       {incomingSyncData && (

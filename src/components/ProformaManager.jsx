@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { 
   Plus, 
   Trash2, 
@@ -25,8 +25,9 @@ import {
   isIntraStateSupply, 
   COMMON_HSN_CODES 
 } from '../utils/gstHelper';
-import TaxInvoiceEditor from './TaxInvoiceEditor';
+const TaxInvoiceEditor = lazy(() => import('./TaxInvoiceEditor'));
 import DocumentConvertMenu from './DocumentConvertMenu';
+import InvoicePaymentControls from './InvoicePaymentControls';
 import { notify, confirmAction } from '../utils/uiFeedback';
 
 function buildFormDataFromQuote(quote, proformaInvoices) {
@@ -144,6 +145,7 @@ function ProformaManager({
   });
   const invoiceFilter = defaultFilter || 'all'; // 'all' | 'tax' | 'proforma'
   const [searchTerm, setSearchTerm] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'Paid' | 'Remaining' | 'Unpaid'
 
   // Single-pass partitioning of invoice types and linkable quotes
   const { proformaInvoices, taxInvoices, allInvoices, linkableQuotations } = useMemo(() => {
@@ -169,11 +171,37 @@ function ProformaManager({
     return { proformaInvoices: pi, taxInvoices: ti, allInvoices: all, linkableQuotations: linkable };
   }, [quotations]);
 
+  // Payment status counts for Invoices filter bar
+  const paymentCounts = useMemo(() => {
+    let paid = 0;
+    let remaining = 0;
+    let unpaid = 0;
+    for (let i = 0; i < taxInvoices.length; i++) {
+      const t = taxInvoices[i];
+      const adv = Number(t.advancePaid || 0);
+      const bal = Number(t.balanceDue !== undefined ? t.balanceDue : Math.max(0, Number(t.grandTotal || 0) - adv));
+      const st = t.paymentStatus || (bal === 0 && Number(t.grandTotal || 0) > 0 ? 'Paid' : (adv > 0 ? 'Remaining' : 'Unpaid'));
+      if (st === 'Paid') paid++;
+      else if (st === 'Remaining') remaining++;
+      else unpaid++;
+    }
+    return { all: taxInvoices.length, paid, remaining, unpaid };
+  }, [taxInvoices]);
+
   // Filtered invoices for the Cards view
   const filteredInvoices = useMemo(() => {
     let list = allInvoices;
     if (invoiceFilter === 'tax') list = taxInvoices;
     else if (invoiceFilter === 'proforma') list = proformaInvoices;
+
+    if (invoiceFilter === 'tax' && paymentFilter !== 'all') {
+      list = list.filter(inv => {
+        const adv = Number(inv.advancePaid || 0);
+        const bal = Number(inv.balanceDue !== undefined ? inv.balanceDue : Math.max(0, Number(inv.grandTotal || 0) - adv));
+        const st = inv.paymentStatus || (bal === 0 && Number(inv.grandTotal || 0) > 0 ? 'Paid' : (adv > 0 ? 'Remaining' : 'Unpaid'));
+        return st === paymentFilter;
+      });
+    }
 
     if (!searchTerm.trim()) return list;
     const term = searchTerm.toLowerCase();
@@ -186,7 +214,7 @@ function ProformaManager({
       (inv.linkedProformaNumber || '').toLowerCase().includes(term) ||
       (inv.placeOfSupply || '').toLowerCase().includes(term)
     );
-  }, [allInvoices, taxInvoices, proformaInvoices, invoiceFilter, searchTerm]);
+  }, [allInvoices, taxInvoices, proformaInvoices, invoiceFilter, paymentFilter, searchTerm]);
 
   // Top KPI metric statistics computed for the active filter
   const stats = useMemo(() => {
@@ -260,6 +288,41 @@ function ProformaManager({
   const handleEditTaxInvoice = (inv) => {
     setTaxInvoiceSource(inv);
     setViewMode('tax-invoice');
+  };
+
+  const handleUpdateInvoicePayment = (inv, nextStatus, nextMethod = null, customPaidAmount = undefined) => {
+    if (!inv || !onSaveQuotation) return;
+    const grandTotal = Number(inv.grandTotal || 0);
+    let nextAdvance = Number(inv.advancePaid || 0);
+    let method = '';
+
+    if (nextStatus === 'Paid') {
+      nextAdvance = grandTotal;
+      method = nextMethod || inv.paymentMethod || 'Cheque';
+    } else if (nextStatus === 'Unpaid') {
+      nextAdvance = 0;
+      method = '';
+    } else {
+      // Remaining
+      if (customPaidAmount !== undefined) {
+        const parsed = Math.max(0, Number(customPaidAmount) || 0);
+        nextAdvance = grandTotal > 0 ? Math.min(grandTotal, parsed) : parsed;
+      } else if (nextAdvance >= grandTotal) {
+        nextAdvance = 0;
+      }
+      method = '';
+    }
+
+    const nextBalance = Math.max(0, grandTotal - nextAdvance);
+    const updatedInv = {
+      ...inv,
+      paymentStatus: nextStatus,
+      paymentMethod: method,
+      advancePaid: nextAdvance,
+      balanceDue: nextBalance,
+      balanceInWords: numberToIndianWords(nextBalance)
+    };
+    onSaveQuotation(updatedInv, false);
   };
 
   // Edit existing Proforma Invoice
@@ -627,22 +690,24 @@ function ProformaManager({
   // Render Tax Invoice Editor if in Final Tax Invoice Mode
   if (viewMode === 'tax-invoice') {
     return (
-      <TaxInvoiceEditor
-        clients={clients}
-        quotations={quotations}
-        companySettings={companySettings}
-        initialSource={taxInvoiceSource}
-        onSave={(saved, andView) => {
-          if (onSaveQuotation) onSaveQuotation(saved, andView);
-          if (andView && onViewQuotation) {
-            onViewQuotation(saved);
-          } else {
-            setViewMode('cards');
-          }
-        }}
-        onCancel={() => setViewMode('cards')}
-        onView={onViewQuotation}
-      />
+      <Suspense fallback={<div className="h-64 bg-white rounded-2xl border border-slate-200 animate-pulse" />}>
+        <TaxInvoiceEditor
+          clients={clients}
+          quotations={quotations}
+          companySettings={companySettings}
+          initialSource={taxInvoiceSource}
+          onSave={(saved, andView) => {
+            if (onSaveQuotation) onSaveQuotation(saved, andView);
+            if (andView && onViewQuotation) {
+              onViewQuotation(saved);
+            } else {
+              setViewMode('cards');
+            }
+          }}
+          onCancel={() => setViewMode('cards')}
+          onView={onViewQuotation}
+        />
+      </Suspense>
     );
   }
 
@@ -1419,9 +1484,9 @@ function ProformaManager({
             })}
           </div>
 
-          {/* Search Bar */}
-          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative w-full sm:w-80">
+          {/* Search & Payment Filter Bar */}
+          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="relative w-full lg:w-80">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1431,6 +1496,58 @@ function ProformaManager({
                 className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
               />
             </div>
+
+            {invoiceFilter === 'tax' && (
+              <div className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none">
+                <button
+                  type="button"
+                  onClick={() => setPaymentFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    paymentFilter === 'all'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  All ({paymentCounts.all})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentFilter('Paid')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center space-x-1.5 ${
+                    paymentFilter === 'Paid'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${paymentFilter === 'Paid' ? 'bg-white' : 'bg-emerald-500'}`} />
+                  <span>Paid ({paymentCounts.paid})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentFilter('Remaining')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center space-x-1.5 ${
+                    paymentFilter === 'Remaining'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-700'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${paymentFilter === 'Remaining' ? 'bg-white' : 'bg-amber-500'}`} />
+                  <span>Remaining ({paymentCounts.remaining})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentFilter('Unpaid')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center space-x-1.5 ${
+                    paymentFilter === 'Unpaid'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${paymentFilter === 'Unpaid' ? 'bg-white' : 'bg-rose-500'}`} />
+                  <span>Unpaid ({paymentCounts.unpaid})</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Invoices List / Cards */}
@@ -1493,6 +1610,10 @@ function ProformaManager({
                 const balanceDue = isTaxDoc
                   ? (inv.balanceDue !== undefined ? inv.balanceDue : Math.max(0, (inv.grandTotal || 0) - advAmt))
                   : (inv.balancePayable || Math.max(0, (inv.grandTotal || 0) - advAmt));
+                const paymentStatus = isTaxDoc
+                  ? (inv.paymentStatus || (balanceDue === 0 && (inv.grandTotal || 0) > 0 ? 'Paid' : (advAmt > 0 ? 'Remaining' : 'Unpaid')))
+                  : null;
+                const paymentMethod = inv.paymentMethod || 'Cheque';
 
                 return (
                   <div 
@@ -1598,21 +1719,33 @@ function ProformaManager({
                         </div>
                       </div>
 
-                      {/* Center-Right Column (22%): Advance / Balance Commercial Terms */}
-                      <div className="flex flex-col justify-center space-y-0.5 lg:w-[22%] border-t lg:border-t-0 border-slate-100 pt-1.5 lg:pt-0 text-xs">
+                      {/* Center-Right Column (22%): Advance / Balance & Payment Dropdowns */}
+                      <div className="flex flex-col justify-center space-y-1 lg:w-[22%] border-t lg:border-t-0 border-slate-100 pt-1.5 lg:pt-0 text-xs">
                         <span className="text-[8.5px] font-bold text-slate-400 uppercase tracking-wider block">
-                          {isTaxDoc ? 'Payment Settlement' : 'Commercial Terms'}
+                          {isTaxDoc ? 'Payment Status & Settlement' : 'Commercial Terms'}
                         </span>
                         {isTaxDoc ? (
-                          <div className="space-y-0.2 leading-tight">
-                            <div className="text-[9.5px] sm:text-[10px] text-slate-600">
-                              Bal Due: <span className="font-bold text-amber-700 font-mono">{formatCurrency(balanceDue)}</span>
-                            </div>
-                            {advAmt > 0 && (
-                              <div className="text-[8.5px] text-slate-400">
-                                Adv Paid: <span className="font-mono font-medium text-emerald-700">{formatCurrency(advAmt)}</span>
+                          <div className="space-y-1.5 leading-tight">
+                            <InvoicePaymentControls
+                              variant="compact"
+                              paymentStatus={paymentStatus}
+                              paymentMethod={paymentMethod}
+                              grandTotal={Number(inv.grandTotal || 0)}
+                              paidAmount={advAmt}
+                              onChangeStatus={(nextStatus) => handleUpdateInvoicePayment(inv, nextStatus, paymentMethod)}
+                              onChangeMethod={(nextMethod) => handleUpdateInvoicePayment(inv, 'Paid', nextMethod)}
+                              onChangePaidAmount={(nextPaid) => handleUpdateInvoicePayment(inv, 'Remaining', null, nextPaid)}
+                            />
+
+                            {paymentStatus === 'Paid' ? (
+                              <div className="text-[9.5px] text-emerald-700 font-semibold">
+                                Settled in full via {paymentMethod}
                               </div>
-                            )}
+                            ) : paymentStatus === 'Unpaid' ? (
+                              <div className="text-[9.5px] sm:text-[10px] text-slate-600">
+                                Due: <span className="font-bold text-rose-700 font-mono">{formatCurrency(balanceDue)}</span>
+                              </div>
+                            ) : null}
                           </div>
                         ) : (
                           <div className="space-y-0.2 leading-tight">

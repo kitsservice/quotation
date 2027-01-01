@@ -19,6 +19,7 @@ import {
   isIntraStateSupply 
 } from '../utils/gstHelper';
 import { notify } from '../utils/uiFeedback';
+import InvoicePaymentControls from './InvoicePaymentControls';
 
 function getTodayString() {
   return new Date().toISOString().split('T')[0];
@@ -102,6 +103,14 @@ function TaxInvoiceEditor({
           }))
         : [];
 
+      const initialAdvance = Number(initialSource.advancePaid || initialSource.advancePayable || 0) || 0;
+      const initialGrand = Number(initialSource.grandTotal || 0) || 0;
+      const inferredPaymentStatus = initialSource.paymentStatus || (
+        initialAdvance > 0 && initialGrand > 0 && initialAdvance >= initialGrand
+          ? 'Paid'
+          : (initialAdvance > 0 ? 'Remaining' : 'Unpaid')
+      );
+
       return {
         id: isExistingTaxInvoice ? initialSource.id : '',
         category: detectedCategory,
@@ -135,8 +144,10 @@ function TaxInvoiceEditor({
         lrDate: initialSource.lrDate || todayStr,
         modeOfTransport: isSw ? 'Electronic / Remote Delivery' : (initialSource.modeOfTransport || 'By Road'),
 
-        // Advance Settlement
-        advancePaid: initialSource.advancePaid || initialSource.advancePayable || 0,
+        // Advance Settlement & Payment Status
+        paymentStatus: inferredPaymentStatus,
+        paymentMethod: initialSource.paymentMethod || 'Cheque',
+        advancePaid: initialAdvance,
         advanceUtr: initialSource.advanceUtr || '',
         advanceDate: initialSource.advanceDate || '',
 
@@ -179,6 +190,8 @@ function TaxInvoiceEditor({
       lrNo: '',
       lrDate: todayStr,
       modeOfTransport: 'By Road',
+      paymentStatus: 'Unpaid',
+      paymentMethod: 'Cheque',
       advancePaid: 0,
       advanceUtr: '',
       advanceDate: '',
@@ -355,7 +368,13 @@ function TaxInvoiceEditor({
 
     const totalTax = applyTax ? (cgstTotal + sgstTotal + igstTotal) : 0;
     const grossTotal = Math.round(subtotal + totalTax);
-    const advancePaid = Math.max(0, parseFloat(formData.advancePaid) || 0);
+    const paymentStatus = formData.paymentStatus || 'Unpaid';
+    const rawAdvance = Math.max(0, parseFloat(formData.advancePaid) || 0);
+    const advancePaid = paymentStatus === 'Paid'
+      ? grossTotal
+      : paymentStatus === 'Unpaid'
+        ? 0
+        : (grossTotal > 0 ? Math.min(grossTotal, rawAdvance) : rawAdvance);
     const balanceDue = Math.max(0, grossTotal - advancePaid);
 
     return {
@@ -366,11 +385,12 @@ function TaxInvoiceEditor({
       igstTotal: Math.round(igstTotal),
       totalTax: Math.round(totalTax),
       grossTotal,
+      paymentStatus,
       advancePaid,
       balanceDue,
       isIntraState
     };
-  }, [formData.items, formData.applyTax, isSoftware, formData.customerGstin, formData.clientState, formData.advancePaid, companySettings?.state, companySettings?.gstin]);
+  }, [formData.items, formData.applyTax, isSoftware, formData.customerGstin, formData.clientState, formData.paymentStatus, formData.advancePaid, companySettings?.state, companySettings?.gstin]);
 
   // Item Handlers
   const handleAddItem = () => {
@@ -466,7 +486,9 @@ function TaxInvoiceEditor({
       lrDate: formData.lrDate,
       modeOfTransport: formData.modeOfTransport,
 
-      // Advance Settlement
+      // Advance Settlement & Payment Status
+      paymentStatus: calculations.paymentStatus,
+      paymentMethod: calculations.paymentStatus === 'Paid' ? (formData.paymentMethod || 'Cheque') : '',
       advancePaid: calculations.advancePaid,
       advanceUtr: formData.advanceUtr,
       advanceDate: formData.advanceDate,
@@ -1023,65 +1045,101 @@ function TaxInvoiceEditor({
             </div>
           </div>
 
-          {/* Advance Reconciliation & Settlement Box */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3 text-xs">
+          {/* Payment Status & Advance Reconciliation Box */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3.5 text-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h4 className="font-bold text-slate-800 uppercase tracking-wide text-xs">
-                Advance Reconciliation
+                Payment Status &amp; Settlement
               </h4>
-              <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                Settlement
+              <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border ${
+                calculations.paymentStatus === 'Paid'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : calculations.paymentStatus === 'Remaining'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+              }`}>
+                {calculations.paymentStatus === 'Paid'
+                  ? `Paid • ${formData.paymentMethod || 'Cheque'}`
+                  : calculations.paymentStatus}
               </span>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Less: Advance Received (₹)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={formData.advancePaid ?? ''}
-                onChange={(e) => setFormData(prev => ({ ...prev, advancePaid: parseFloat(e.target.value) || 0 }))}
-                placeholder="0.00"
-                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
+            <InvoicePaymentControls
+              variant="form"
+              paymentStatus={formData.paymentStatus || 'Unpaid'}
+              paymentMethod={formData.paymentMethod || 'Cheque'}
+              grandTotal={calculations.grossTotal}
+              paidAmount={calculations.advancePaid}
+              onChangeStatus={(nextStatus) => {
+                setFormData(prev => ({
+                  ...prev,
+                  paymentStatus: nextStatus,
+                  paymentMethod: nextStatus === 'Paid' ? (prev.paymentMethod || 'Cheque') : prev.paymentMethod,
+                  advancePaid: nextStatus === 'Paid'
+                    ? calculations.grossTotal
+                    : nextStatus === 'Unpaid'
+                      ? 0
+                      : (prev.advancePaid >= calculations.grossTotal ? 0 : prev.advancePaid)
+                }));
+              }}
+              onChangeMethod={(nextMethod) => setFormData(prev => ({ ...prev, paymentMethod: nextMethod }))}
+              onChangePaidAmount={(nextPaid) => setFormData(prev => ({ ...prev, advancePaid: nextPaid }))}
+            />
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-600 mb-1">
-                  Payment UTR / Ref
-                </label>
-                <input
-                  type="text"
-                  value={formData.advanceUtr || ''}
-                  onChange={(e) => setFormData(prev => ({ ...prev, advanceUtr: e.target.value }))}
-                  placeholder="e.g. UTR / Chq No"
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-800 focus:bg-white outline-none"
+            {calculations.paymentStatus !== 'Unpaid' && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                    {calculations.paymentStatus === 'Paid' && formData.paymentMethod === 'Cheque'
+                      ? 'Cheque No. / Ref'
+                      : calculations.paymentStatus === 'Paid' && formData.paymentMethod === 'UPI'
+                        ? 'UPI Transaction ID'
+                        : 'Payment UTR / Ref'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.advanceUtr || ''}
+                    onChange={(e) => setFormData(prev => ({ ...prev, advanceUtr: e.target.value }))}
+                    placeholder="e.g. UTR / Chq No"
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-800 focus:bg-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                    Payment Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.advanceDate || ''}
+                    onChange={(e) => setFormData(prev => ({ ...prev, advanceDate: e.target.value }))}
+                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Settlement Progress & Balance Summary */}
+            <div className="p-3 bg-slate-50/90 border border-slate-200/80 rounded-xl space-y-2">
+              <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    calculations.paymentStatus === 'Paid'
+                      ? 'bg-emerald-500'
+                      : calculations.paymentStatus === 'Remaining'
+                        ? 'bg-amber-500'
+                        : 'bg-rose-400'
+                  }`}
+                  style={{
+                    width: `${calculations.grossTotal > 0 ? Math.min(100, Math.round((calculations.advancePaid / calculations.grossTotal) * 100)) : 0}%`
+                  }}
                 />
               </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-600 mb-1">
-                  Advance Date
-                </label>
-                <input
-                  type="date"
-                  value={formData.advanceDate || ''}
-                  onChange={(e) => setFormData(prev => ({ ...prev, advanceDate: e.target.value }))}
-                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white outline-none"
-                />
+              <div className="flex items-center justify-between text-[11px] text-slate-600">
+                <span>Received: <strong className="font-mono text-emerald-700">{formatCurrency(calculations.advancePaid)}</strong></span>
+                <span>
+                  Due: <strong className={`font-mono ${calculations.paymentStatus === 'Paid' ? 'text-emerald-700' : 'text-amber-700'}`}>{formatCurrency(calculations.balanceDue)}</strong>
+                </span>
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-800 text-xs block">Net Balance Due:</span>
-                <span className="text-[10px] text-slate-400">Payable on dispatch</span>
-              </div>
-              <span className="font-mono font-black text-sm sm:text-base text-amber-600">
-                {formatCurrency(calculations.balanceDue)}
-              </span>
             </div>
           </div>
 

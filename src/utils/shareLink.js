@@ -62,6 +62,12 @@ export function cleanDocumentForSharing(doc) {
     sourceQuotationNumber,
     importantNote,
     notes,
+    paymentStatus,
+    paymentMethod,
+    advancePaid,
+    advanceUtr,
+    advanceDate,
+    balanceDue,
     createdAt
   } = doc;
 
@@ -131,6 +137,12 @@ export function cleanDocumentForSharing(doc) {
     sourceQuotationNumber: sourceQuotationNumber || '',
     importantNote: importantNote || '',
     notes: notes || '',
+    ...(paymentStatus ? { paymentStatus } : {}),
+    ...(paymentMethod ? { paymentMethod } : {}),
+    ...(advancePaid !== undefined ? { advancePaid } : {}),
+    ...(advanceUtr ? { advanceUtr } : {}),
+    ...(advanceDate ? { advanceDate } : {}),
+    ...(balanceDue !== undefined ? { balanceDue } : {}),
     createdAt: createdAt || new Date().toISOString()
   };
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import KitsLogo from './KitsLogo';
 import { MapPin, Globe, Mail, Phone } from 'lucide-react';
+import { normalizeCompanyName, cleanSoftwarePhone } from '../utils/documentUtils';
 
 /**
  * Reusable official KITS Document Header matching the exact reference quotation
@@ -9,21 +10,7 @@ export const KitsDocumentHeader = React.memo(function KitsDocumentHeader({ compa
   const gstin = companySettings?.gstin || '27AAMCK1536C1ZP';
   // Format GSTN with spaces: "2 7 A A M C K 1 5 3 6 C 1 Z P"
   const spacedGstn = gstin.split('').join(' ');
-  const rawCompanyName = companySettings?.name || 'KITS ROBOTICS & AUTOMATION PVT.LTD.';
-  const oldCompanyNames = [
-    'KITS ROBOTICS AND AUTOMATION PVT.LTD.',
-    'KITS Robotics and Automation Pvt.Ltd.',
-    'KITS Robotics & Automation Pvt.Ltd',
-    'KITS Robotics & Automation Pvt. Ltd.',
-    'KITS Robotics and Automation Pvt.Ltd',
-    'KITS ROBOTICS & AUTOMATION PVT. LTD.',
-    'KITS ROBOTICS & AUTOMATION PVT.LTD',
-    'KITS Robotics & Automation',
-    'KITS Robotics & Automation Pvt Ltd'
-  ];
-  const companyName = (!rawCompanyName || oldCompanyNames.includes(rawCompanyName.trim()))
-    ? 'KITS ROBOTICS & AUTOMATION PVT.LTD.'
-    : rawCompanyName;
+  const companyName = normalizeCompanyName(companySettings?.name);
 
   return (
     <div className="w-full">
@@ -65,7 +52,7 @@ export const KitsDocumentFooter = React.memo(function KitsDocumentFooter({ compa
   const email = companySettings?.email || 'info@kitstechsolutions.com';
   const rawPhone = companySettings?.phone || '9823042432/7385582242';
   const phone = isSoftware
-    ? (rawPhone.replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ').replace(/\s+/g, ' ').replace(/^[/\s,-]+|[/\s,-]+$/g, '').trim() || '9823042432/7385582242')
+    ? cleanSoftwarePhone(rawPhone, '9823042432/7385582242')
     : rawPhone;
 
   return (

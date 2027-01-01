@@ -21,6 +21,7 @@ import { formatCurrency } from '../utils/formatters';
 import { numberToIndianWords } from '../utils/numberToWords';
 import { generateNextQuotationNumber } from '../services/db';
 import { notify } from '../utils/uiFeedback';
+import { cleanSoftwarePhone } from '../utils/documentUtils';
 import { 
   getStateFromGstin, 
   isIntraStateSupply,
@@ -39,13 +40,20 @@ const getDefaultExclusionsForCategory = (categoryId) => {
   return HARDWARE_DEFAULT_EXCLUSIONS;
 };
 
+const stringArraysEqual = (a, b) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+};
+
 const isDefaultExclusionsList = (list) => {
   if (!Array.isArray(list) || list.length === 0) return true;
-  const serialized = JSON.stringify(list);
   return (
-    serialized === JSON.stringify(HARDWARE_DEFAULT_EXCLUSIONS) ||
-    serialized === JSON.stringify(SOFTWARE_DEFAULT_EXCLUSIONS) ||
-    serialized === JSON.stringify(BIOMEDICAL_DEFAULT_EXCLUSIONS)
+    stringArraysEqual(list, HARDWARE_DEFAULT_EXCLUSIONS) ||
+    stringArraysEqual(list, SOFTWARE_DEFAULT_EXCLUSIONS) ||
+    stringArraysEqual(list, BIOMEDICAL_DEFAULT_EXCLUSIONS)
   );
 };
 
@@ -118,7 +126,7 @@ function QuotationEditor({
       const matchedCategory = QUOTATION_CATEGORIES.find(c => c.id === detectedCategory) || QUOTATION_CATEGORIES[0];
       const isSw = detectedCategory === 'Software';
       const cleanPhone = isSw
-        ? ((companySettings?.phone || '9823042432').replace(/(?:^|\s*[/,-]\s*)9453536807(?:\s*[/,-]\s*|$)/g, ' ').replace(/\s+/g, ' ').replace(/^[/\s,-]+|[/\s,-]+$/g, '').trim() || '9823042432')
+        ? cleanSoftwarePhone(companySettings?.phone || '9823042432', '9823042432')
         : (companySettings?.phone || '9823042432 / 9453536807');
 
       let initialFrom = quotation.fromText || `${companySettings?.name || 'KITS ROBOTICS & AUTOMATION PVT.LTD.'}, ${companySettings?.city || 'Akola'}\nMobile: ${cleanPhone}`;
